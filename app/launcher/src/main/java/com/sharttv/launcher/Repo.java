@@ -157,7 +157,7 @@ public class Repo {
                 new Intent(ctx, SettingsActivity.class), "appearance"));
         Intent sys = new Intent(android.provider.Settings.ACTION_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        out.add(new Tile(Tile.Kind.SETTINGS, "System Settings",
+        out.add(new Tile(Tile.Kind.SETTINGS, "System",
                 new ColorDrawable(theme.surfaceColor), sys, "system"));
         Intent net = new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

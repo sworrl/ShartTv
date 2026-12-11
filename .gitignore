@@ -28,3 +28,9 @@ location.properties
 # all Gradle build output
 **/build/
 .gradle/
+
+# local integration/tooling
+.adbtmp/
+.git-oneDrive-old/
+weatherfx-host/node_modules/
+

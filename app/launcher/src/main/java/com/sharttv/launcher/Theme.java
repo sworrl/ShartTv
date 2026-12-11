@@ -38,6 +38,13 @@ public class Theme {
     public boolean hourChime = true;     // top-of-the-hour clock + weather over whatever is playing
     public String clockStyle = "flap";   // HourClock.STYLES
     public String clockFormat = "auto";  // "auto" (TV setting), "12", "24"
+    public boolean continueWatching = true;  // the "Continue watching" shelf from Watch Next
+    public boolean myList = true;            // the "My List" shelf
+    public boolean newBadges = true;         // NEW chips on recently installed apps
+    public boolean weatherFx = true;         // Weather-FX web overlay instead of native particles
+    public boolean weatherFxSky = false;     // experimental WebGL sky (black on this TV's WebView)
+    public boolean weatherFxAutoUpdate = true; // pull verified runtime releases from GitHub
+    public int backdrop = 0;                 // 0 weather sky, 1 aurora, 2 starfield
 
     /** Each profile has its own theme file; the first profile keeps the original theme.json. */
     static String fileFor(String profileId) {
@@ -78,6 +85,13 @@ public class Theme {
             t.hourChime = o.optBoolean("hourChime", t.hourChime);
             t.clockStyle = o.optString("clockStyle", t.clockStyle);
             t.clockFormat = o.optString("clockFormat", t.clockFormat);
+            t.continueWatching = o.optBoolean("continueWatching", t.continueWatching);
+            t.myList = o.optBoolean("myList", t.myList);
+            t.newBadges = o.optBoolean("newBadges", t.newBadges);
+            t.weatherFx = o.optBoolean("weatherFx", t.weatherFx);
+            t.weatherFxSky = o.optBoolean("weatherFxSky", t.weatherFxSky);
+            t.weatherFxAutoUpdate = o.optBoolean("weatherFxAutoUpdate", t.weatherFxAutoUpdate);
+            t.backdrop = o.optInt("backdrop", t.backdrop);
         } catch (Exception ignored) {}
         return t;
     }
@@ -111,6 +125,13 @@ public class Theme {
             o.put("hourChime", hourChime);
             o.put("clockStyle", clockStyle);
             o.put("clockFormat", clockFormat);
+            o.put("continueWatching", continueWatching);
+            o.put("myList", myList);
+            o.put("newBadges", newBadges);
+            o.put("weatherFx", weatherFx);
+            o.put("weatherFxSky", weatherFxSky);
+            o.put("weatherFxAutoUpdate", weatherFxAutoUpdate);
+            o.put("backdrop", backdrop);
             File f = new File(ctx.getFilesDir(), fileFor(profileId));
             java.io.FileWriter w = new java.io.FileWriter(f);
             w.write(o.toString(2));

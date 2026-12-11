@@ -1,0 +1,44 @@
+{
+  "version": "1.14.2",
+  "commitSha": "58c453332be36dd2986cdb13e83d9d57bd0a89af",
+  "shortSha": "58c45333",
+  "branch": "v1.14.2",
+  "builtAt": "2026-12-10T22:53:45.570Z",
+  "prerelease": false,
+  "assets": {
+    "js": "weather-fx-runtime.js",
+    "css": "weather-fx-runtime.css",
+    "holidays": "weather-fx-holidays.tar.gz"
+  },
+  "sha256": {
+    "js": "e83b68dc31db8ada088c966e1020a8c221c3bfa5f7042914e76eaf734692fcf6",
+    "css": "c5a674719f54af57284007fad9d2fa54f6b3dd018854ad73d03d5fee9c25727c",
+    "holidays": "e9d8945a40ba5dfe153a0b54ab843817fa91d8832f24e661cc77be04b9787553"
+  },
+  "holidays": {
+    "christmas": 10,
+    "christmas_eve": 10,
+    "columbus_indigenous_day": 10,
+    "diwali": 10,
+    "easter": 10,
+    "groundhog_day": 10,
+    "halloween": 10,
+    "hanukkah": 10,
+    "inauguration_day": 10,
+    "july4": 10,
+    "juneteenth": 10,
+    "kwanzaa": 10,
+    "labor_day": 10,
+    "lunar": 10,
+    "memorial_day": 10,
+    "mlk_day": 10,
+    "new_years_eve": 10,
+    "newyear": 10,
+    "presidents_day": 10,
+    "stpatricks": 10,
+    "thanksgiving": 10,
+    "valentine": 10,
+    "veterans_day": 10,
+    "winter_solstice": 10
+  }
+}

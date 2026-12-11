@@ -9,6 +9,9 @@
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
   <!-- read-only: whether Sony's own hourly clock is on (see StockClock) -->
   <uses-permission android:name="com.sony.dtv.settingsprovider.permission.READ_SETTINGS"/>
+  <!-- Continue watching: read the Watch Next rows apps publish (title, progress, poster, deep link).
+       Normal runtime permission; no EPG/privileged access. Read-only, on the TV only. -->
+  <uses-permission android:name="android.permission.READ_TV_LISTINGS"/>
   <uses-feature android:name="android.software.leanback" android:required="false"/>
   <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 
@@ -22,6 +25,8 @@
       <action android:name="android.intent.action.MAIN"/>
       <category android:name="android.intent.category.LAUNCHER"/>
     </intent>
+    <!-- Continue watching reads the system TV provider -->
+    <provider android:authorities="android.media.tv"/>
   </queries>
 
   <application
@@ -80,6 +85,19 @@
 
     <activity
         android:name=".WeatherActivity"
+        android:exported="false"
+        android:screenOrientation="landscape"
+        android:theme="@style/Theme.ShartTv"/>
+
+    <activity
+        android:name=".SearchActivity"
+        android:exported="false"
+        android:screenOrientation="landscape"
+        android:windowSoftInputMode="adjustResize"
+        android:theme="@style/Theme.ShartTv"/>
+
+    <activity
+        android:name=".InputsActivity"
         android:exported="false"
         android:screenOrientation="landscape"
         android:theme="@style/Theme.ShartTv"/>

@@ -157,13 +157,13 @@ public class ProfilesActivity extends Activity {
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER_HORIZONTAL);
         cell.setFocusable(true);
-        cell.setPadding(dp(18), dp(10), dp(18), dp(10));
+        cell.setPadding(dp(14), dp(10), dp(14), dp(10));
 
         TextView circle = new TextView(this);
         circle.setTypeface(Fonts.display, Typeface.BOLD);
         circle.setText(initial);
         circle.setGravity(Gravity.CENTER);
-        circle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 40);
+        circle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 36);
         circle.setTextColor(theme.bgColor);
         // jewel avatar: a lit radial gradient in the profile color with a gilded rim
         GradientDrawable g = new GradientDrawable();
@@ -176,16 +176,19 @@ public class ProfilesActivity extends Activity {
         circle.setBackground(g);
         circle.setShadowLayer(dp(4), 0, dp(1), 0x66000000);
         circle.setElevation(dp(current ? 14 : 6));
-        cell.addView(circle, new LinearLayout.LayoutParams(dp(104), dp(104)));
+        cell.addView(circle, new LinearLayout.LayoutParams(dp(96), dp(96)));
 
         TextView label = new TextView(this);
         label.setTypeface(Fonts.body, Typeface.BOLD);
         label.setText(name);
         label.setTextColor(current ? theme.accentColor : theme.textColor);
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         label.setGravity(Gravity.CENTER);
-        label.setPadding(0, dp(10), 0, 0);
-        cell.addView(label, new LinearLayout.LayoutParams(dp(130), ViewGroup.LayoutParams.WRAP_CONTENT));
+        label.setMaxLines(1);
+        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        label.setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, TypedValue.COMPLEX_UNIT_SP);
+        label.setPadding(0, dp(8), 0, 0);
+        cell.addView(label, new LinearLayout.LayoutParams(dp(124), ViewGroup.LayoutParams.WRAP_CONTENT));
         return cell;
     }
 

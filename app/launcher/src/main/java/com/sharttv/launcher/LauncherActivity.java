@@ -54,6 +54,10 @@ public class LauncherActivity extends Activity {
     private final List<Tile> inputs = new ArrayList<>();
     private BroadcastReceiver inputChanged, packagesChanged;
     private UsageStore usage;
+    private HomePrefs homePrefs;
+    private WatchStore watchStore;
+    private View menu;                 // the open long-press sheet, if any
+    private TileAdapter appsAdapter;   // live app shelf, so reorder keeps focus
 
     private static String usageKey(Tile t) {
         String p = t.kind == Tile.Kind.APP ? "app:" : t.kind == Tile.Kind.INPUT ? "input:" : "set:";
@@ -62,6 +66,8 @@ public class LauncherActivity extends Activity {
 
     // weather + time-of-day
     private WeatherView weatherView;
+    private WeatherFxOverlay weatherFx;
+    private WeatherFxSkyView weatherFxSky;
     private WeatherEngine engine;
     private Wx curWx;
     private Loc curLoc;
@@ -80,6 +86,7 @@ public class LauncherActivity extends Activity {
     // only fully rebuild the tree on a real theme change, never on a plain resume.
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     private HomeAdapter homeAdapter;
+    private RecyclerView homeRv;
     private List<Tile> cachedApps;
     private boolean uiBuilt;
     private String themeSig = "";
@@ -88,7 +95,9 @@ public class LauncherActivity extends Activity {
         return Profiles.currentId(this) + "|" + t.bgColor + "|" + t.accentColor + "|" + t.surfaceColor + "|" + t.textColor + "|" + t.textDimColor
                 + "|" + t.tileWidthDp + "|" + t.tileHeightDp + "|" + t.cornerRadiusDp + "|" + t.listStyle
                 + "|" + t.iconStyle + "|" + t.appArt + "|" + t.weather + "|" + t.radar + "|" + t.showForecast + "|" + t.showMostUsed
-                + "|" + t.autoPromote + "|" + t.focusScale + "|" + t.clockStyle + "|" + t.clockFormat + "|" + (t.bgImagePath == null ? "" : t.bgImagePath);
+                + "|" + t.autoPromote + "|" + t.focusScale + "|" + t.clockStyle + "|" + t.clockFormat + "|" + (t.bgImagePath == null ? "" : t.bgImagePath)
+                + "|" + t.continueWatching + "|" + t.myList + "|" + t.newBadges + "|" + t.weatherFx
+                + "|" + t.weatherFxSky + "|" + t.backdrop;
     }
 
 
@@ -105,8 +114,10 @@ public class LauncherActivity extends Activity {
     };
 
     static class Section {
-        String title; List<Tile> tiles; boolean recent;
-        Section(String t, List<Tile> x){title=t;tiles=x;}
+        static final int TILES = 0, WATCH = 1, MYLIST = 2;
+        String title; List<Tile> tiles; List<Playback> watch; boolean recent; boolean appsRow; boolean inputsRow; int kind;
+        Section(String t, List<Tile> x){title=t;tiles=x;kind=TILES;}
+        Section(String t, List<Playback> w, int k){title=t;watch=w;kind=k;}
     }
 
     // one flat row list for the single vertical scroller
@@ -118,12 +129,16 @@ public class LauncherActivity extends Activity {
         Fonts.load(this);
         Glass.init(this);
         usage = new UsageStore(this);
+        homePrefs = new HomePrefs(this);
+        watchStore = new WatchStore(this);
         theme = Theme.load(this);
         themeSig = themeSig(theme);
-        // the weather follows the TV's network location (asked once; denying falls back to the seed)
-        if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+        // the weather follows the TV's network location (asked once; denying falls back to the seed).
+        // READ_TV_LISTINGS is the normal runtime permission behind Continue watching.
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(WatchNext.PERMISSION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION,
-                    android.Manifest.permission.ACCESS_FINE_LOCATION}, 7);
+                    android.Manifest.permission.ACCESS_FINE_LOCATION, WatchNext.PERMISSION}, 7);
         accentNow = theme.accentColor;
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(theme.bgColor));
         buildUi();
@@ -136,6 +151,8 @@ public class LauncherActivity extends Activity {
         super.onResume();
         inFront = true;
         usage = new UsageStore(this);   // the profile may have changed
+        homePrefs = new HomePrefs(this);
+        watchStore = new WatchStore(this);
         Theme nt = Theme.load(this);
         String sig = themeSig(nt);
         boolean changed = !uiBuilt || !sig.equals(themeSig);
@@ -154,12 +171,16 @@ public class LauncherActivity extends Activity {
                 engine.setListener((wx, loc) -> {
                     curWx = wx; curLoc = loc;
                     if (weatherView != null) weatherView.setWeather(wx);
+                    if (weatherFx != null) weatherFx.setLoc(loc);
+                    if (weatherFxSky != null) weatherFxSky.setLoc(loc);
                     updateWeatherUi();
                 });
             }
             engine.start();
             if (weatherView != null) weatherView.startAnim();
         }
+        if (weatherFx != null) weatherFx.start();
+        if (weatherFxSky != null) weatherFxSky.start();
         sky.removeCallbacks(skyTick);
         sky.post(skyTick);
     }
@@ -167,9 +188,12 @@ public class LauncherActivity extends Activity {
     @Override protected void onPause() {
         super.onPause();
         inFront = false;
+        if (menu != null) MenuOverlay.close(menu);   // don't come back to a stale sheet
         sky.removeCallbacks(skyTick);
         if (engine != null) engine.stop();
         if (weatherView != null) weatherView.stopAnim();
+        if (weatherFx != null) weatherFx.stop();
+        if (weatherFxSky != null) weatherFxSky.stop();
     }
 
     private int dp(float v) {
@@ -179,18 +203,40 @@ public class LauncherActivity extends Activity {
     // single source of truth for horizontal gutters, so every block lines up
     private int edge() { return dp(40); }
 
+    /** Grid columns that actually fit the card size (5 fixed columns overlapped Large tiles). */
+    private int gridSpans() {
+        int avail = Math.max(320, getResources().getConfiguration().screenWidthDp - 2 * 40);
+        int span = avail / Math.max(1, theme.tileWidthDp + 14);
+        return Math.max(2, Math.min(6, span));
+    }
+
     private void buildUi() {
         Glass.ACCENT2 = theme.accentColor2;   // gradient glass edges
+        if (weatherFx != null) {
+            try { weatherFx.destroy(); } catch (Exception ignored) {}
+            weatherFx = null;
+        }
+        if (weatherFxSky != null) {
+            try { weatherFxSky.destroy(); } catch (Exception ignored) {}
+            weatherFxSky = null;
+        }
+        weatherView = null;
         root = new FrameLayout(this);
         root.setBackgroundColor(theme.bgColor);
 
         if (theme.weather) {
-            weatherView = new WeatherView(this);
-            root.addView(weatherView, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            if (curWx != null) weatherView.setWeather(curWx);
-            TimeSky.Sky s0 = TimeSky.now(curLoc);
-            weatherView.setTint(TimeSky.weatherAdjust(s0.tint, curWx));
+            if (theme.weatherFx && theme.weatherFxSky) {
+                startWeatherFxSky();
+            } else {
+                weatherView = new WeatherView(this);
+                weatherView.setBackdropMode(theme.backdrop);
+                if (theme.weatherFx) weatherView.setBackdropOnly(true);
+                root.addView(weatherView, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                if (curWx != null) weatherView.setWeather(curWx);
+                TimeSky.Sky s0 = TimeSky.now(curLoc);
+                weatherView.setTint(TimeSky.weatherAdjust(s0.tint, curWx));
+            }
         } else {
             applyWallpaper();
         }
@@ -216,6 +262,7 @@ public class LauncherActivity extends Activity {
         for (Section s : buildSections()) rows.add(new Row(ROW_SECTION, s));
         homeAdapter = new HomeAdapter(rows);
         home.setAdapter(homeAdapter);
+        homeRv = home;
         col.addView(home, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -228,6 +275,79 @@ public class LauncherActivity extends Activity {
         registerPackagesChanged();
         updateChrome();
         if (theme.weather) updateWeatherUi();
+        startWeatherFx();
+    }
+
+    /** Layers the Weather-FX web runtime over the native home; falls back to native effects. */
+    private void startWeatherFx() {
+        if (!theme.weatherFx || weatherFx != null || root == null) return;
+        try {
+            weatherFx = new WeatherFxOverlay(this, root, theme, curLoc, reason -> {
+                WeatherFxOverlay old = weatherFx;
+                weatherFx = null;
+                if (old != null) {
+                    try { root.removeView(old); } catch (Exception ignored) {}
+                    try { old.destroy(); } catch (Exception ignored) {}
+                }
+                if (weatherView != null) weatherView.setBackdropOnly(false);
+                android.util.Log.w("ShartTV", "Weather-FX unavailable: " + reason);
+                try {
+                    android.widget.Toast.makeText(this,
+                            "Weather-FX couldn't start — using built-in effects",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                } catch (Exception ignored) {}
+            });
+            root.addView(weatherFx, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            weatherFx.start();
+        } catch (Throwable e) {
+            weatherFx = null;
+            if (weatherView != null) weatherView.setBackdropOnly(false);
+            android.util.Log.w("ShartTV", "Weather-FX overlay failed", e);
+            return;
+        }
+        if (theme.weatherFxAutoUpdate) {
+            WeatherFxUpdater.ensureLatest(this, false, (updated, version, error) -> {
+                if (updated && weatherFx != null) weatherFx.reloadRuntime();
+                if (updated && weatherFxSky != null) weatherFxSky.reloadRuntime();
+            });
+        }
+    }
+
+    /** Full Weather-FX physical sky as the backdrop; the foreground layer draws on top of it. */
+    private void startWeatherFxSky() {
+        if (weatherFxSky != null || root == null) return;
+        try {
+            weatherFxSky = new WeatherFxSkyView(this, curLoc, this::weatherFxSkyFailed);
+            root.addView(weatherFxSky, 0, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            weatherFxSky.start();
+        } catch (Throwable e) {
+            weatherFxSky = null;
+            weatherFxSkyFailed(e.getMessage() == null ? "sky unavailable" : e.getMessage());
+        }
+    }
+
+    /** WebGL/old WebView failure: fall back to the native sky (still under the effects layer). */
+    private void weatherFxSkyFailed(String reason) {
+        if (isFinishing() || isDestroyed()) return;
+        WeatherFxSkyView old = weatherFxSky;
+        weatherFxSky = null;
+        if (old != null) {
+            try { root.removeView(old); } catch (Exception ignored) {}
+            try { old.destroy(); } catch (Exception ignored) {}
+        }
+        android.util.Log.w("ShartTV", "Weather-FX sky unavailable: " + reason);
+        if (weatherView != null || root == null) return;
+        weatherView = new WeatherView(this);
+        weatherView.setBackdropMode(theme.backdrop);
+        if (theme.weatherFx) weatherView.setBackdropOnly(true);
+        root.addView(weatherView, 0, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (curWx != null) weatherView.setWeather(curWx);
+        TimeSky.Sky s = TimeSky.now(curLoc);
+        weatherView.setTint(TimeSky.weatherAdjust(s.tint, curWx));
+        weatherView.startAnim();
     }
 
     private boolean focusRecent, backFromOwnScreen;
@@ -249,6 +369,27 @@ public class LauncherActivity extends Activity {
         homeAdapter.data.clear();
         homeAdapter.data.addAll(rows);
         homeAdapter.notifyDataSetChanged();
+        // A row can disappear under the focused card (hide / remove). Don't leave the remote
+        // without a focus target; land on the first card of the first shelf instead.
+        if (homeRv != null) homeRv.postDelayed(() -> {
+            View f = getCurrentFocus();
+            if (f == null || !f.isAttachedToWindow()) focusAnyCard();
+        }, 90);
+    }
+
+    private void focusAnyCard() {
+        if (homeRv == null || homeAdapter == null) return;
+        for (int i = 0; i < homeAdapter.getItemCount(); i++) {
+            RecyclerView.ViewHolder vh = homeRv.findViewHolderForAdapterPosition(i);
+            if (!(vh instanceof SectionVH)) continue;
+            RecyclerView inner = ((SectionVH) vh).row;
+            for (int c = 0; c < inner.getChildCount(); c++) {
+                View item = inner.getChildAt(c);
+                if (item instanceof ViewGroup && ((ViewGroup) item).getChildCount() > 0) {
+                    if (((ViewGroup) item).getChildAt(0).requestFocus()) return;
+                }
+            }
+        }
     }
 
     // Hione apps + learned most-used, merged into ONE featured strip that sits beside the weather card
@@ -268,13 +409,15 @@ public class LauncherActivity extends Activity {
         inputs.clear();
         inputs.addAll(Repo.inputs(this, theme));
         if (cachedApps == null) cachedApps = Repo.apps(this, theme);
-        List<Tile> apps = new ArrayList<>(cachedApps);
+        List<Tile> apps = homePrefs.arrange(new ArrayList<>(cachedApps));
 
         if (theme.autoPromote) {
             UsageStore.KeyOf<Tile> ko = LauncherActivity::usageKey;
             usage.sortByScore(inputs, ko);
-            usage.sortByScore(apps, ko);
+            if (!homePrefs.hasOrder()) usage.sortByScore(apps, ko);   // a hand-made order wins
         }
+        for (Tile t : apps) t.isNew = theme.newBadges && homePrefs.isNew(t.key);
+        for (Tile t : inputs) t.isNew = false;
 
         featured = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
@@ -290,6 +433,15 @@ public class LauncherActivity extends Activity {
         }
 
         List<Section> sections = new ArrayList<>();
+
+        // Continue watching, from the system's Watch Next table (what Google TV uses).
+        if (theme.continueWatching) {
+            List<Playback> cont = new ArrayList<>();
+            for (Playback p : WatchNext.read(this)) if (!watchStore.isHidden(p.id)) cont.add(p);
+            if (!cont.isEmpty())
+                sections.add(new Section(getString(R.string.continue_watching), cont, Section.WATCH));
+        }
+
         // Recent: newest first, so the app that was just running is the first tile (and gets focus).
         java.util.Map<String, Tile> all = new java.util.HashMap<>();
         for (Tile t : inputs) all.put(usageKey(t), t);
@@ -304,8 +456,21 @@ public class LauncherActivity extends Activity {
             rs.recent = true;
             sections.add(rs);
         }
-        if (!inputs.isEmpty()) sections.add(new Section(getString(R.string.inputs), inputs));
-        sections.add(new Section(getString(R.string.apps), apps));
+
+        if (theme.myList) {
+            List<Playback> mine = watchStore.myList();
+            if (!mine.isEmpty())
+                sections.add(new Section(getString(R.string.my_list), mine, Section.MYLIST));
+        }
+
+        if (!inputs.isEmpty()) {
+            Section ins = new Section(getString(R.string.inputs), inputs);
+            ins.inputsRow = true;
+            sections.add(ins);
+        }
+        Section as = new Section(getString(R.string.apps), apps);
+        as.appsRow = true;
+        sections.add(as);
         return sections;
     }
 
@@ -316,9 +481,10 @@ public class LauncherActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(edge(), dp(9), edge(), dp(7));
 
-        // clock + date on one baseline to keep the bar slim
+        // clock over the date, stacked: keeps the bar narrow enough for the weather, three
+        // settings pills, search and the avatar, even with long month names
         LinearLayout left = new LinearLayout(this);
-        left.setOrientation(LinearLayout.HORIZONTAL);
+        left.setOrientation(LinearLayout.VERTICAL);
         left.setGravity(Gravity.CENTER_VERTICAL);
         barClock = new com.sharttv.launcher.ui.HourClock(this, 22);   // same animated clock as the hour chime
         barClock.setStyle(theme.clockStyle);
@@ -329,8 +495,14 @@ public class LauncherActivity extends Activity {
         barDate.setTextColor(theme.textDimColor);
         barDate.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         barDate.setLetterSpacing(0.12f);
-        barDate.setPadding(dp(14), dp(3), 0, 0);
-        left.addView(barClock); left.addView(barDate);
+        barDate.setPadding(dp(2), 0, 0, 0);
+        barDate.setMaxLines(1);
+        barDate.setEllipsize(TextUtils.TruncateAt.END);
+        barDate.setMaxWidth(dp(160));
+        left.addView(barClock, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        left.addView(barDate, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         bar.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         barWx = new TextView(this);
@@ -338,6 +510,10 @@ public class LauncherActivity extends Activity {
         barWx.setTextColor(theme.textColor);
         barWx.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         barWx.setGravity(Gravity.END);
+        barWx.setMaxLines(1);
+        barWx.setEllipsize(TextUtils.TruncateAt.END);
+        barWx.setMaxWidth(dp(250));
+        barWx.setAutoSizeTextTypeUniformWithConfiguration(13, 18, 1, TypedValue.COMPLEX_UNIT_SP);
         bar.addView(barWx, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -350,6 +526,10 @@ public class LauncherActivity extends Activity {
             pill.setLetterSpacing(0.06f);
             pill.setText(s.label.toUpperCase(Locale.getDefault()));
             pill.setPadding(dp(12), dp(5), dp(12), dp(5));
+            pill.setMaxLines(1);
+            pill.setEllipsize(TextUtils.TruncateAt.END);
+            pill.setMaxWidth(dp(116));
+            pill.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
             final float pr = dp(14);
             pill.setBackground(Glass.card(theme.surfaceColor, theme.accentColor, false, pr));
             pill.setFocusable(true);
@@ -365,6 +545,27 @@ public class LauncherActivity extends Activity {
             plp.setMarginStart(dp(10));
             bar.addView(pill, plp);
         }
+
+        // search: a round glass magnifier next to the profile, like Google TV's search button
+        final FrameLayout searchBtn = new FrameLayout(this);
+        final float srad = dp(17);
+        searchBtn.setBackground(Glass.card(theme.surfaceColor, theme.accentColor, false, srad));
+        searchBtn.setFocusable(true);
+        final com.sharttv.launcher.ui.Magnifier mag = new com.sharttv.launcher.ui.Magnifier(this);
+        mag.setColor(theme.textColor);
+        int msz = dp(34) - dp(9) * 2;
+        searchBtn.addView(mag, new FrameLayout.LayoutParams(msz, msz, Gravity.CENTER));
+        searchBtn.setOnFocusChangeListener((v, has) -> {
+            v.setBackground(Glass.card(theme.surfaceColor, accentNow, has, srad));
+            mag.setColor(has ? accentNow : theme.textColor);
+            CardFx.focus(v, has, 1.12f, srad, accentNow, theme.focusAnimMs);
+        });
+        searchBtn.setOnClickListener(v -> CardFx.click(v, srad, accentNow, () -> {
+            try { startActivity(new Intent(this, SearchActivity.class)); } catch (Exception ignored) {}
+        }));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(34), dp(34));
+        slp.setMarginStart(dp(12));
+        bar.addView(searchBtn, slp);
 
         // profile avatar, top-right like stock: opens "Who's watching?"
         Profiles.Profile prof = Profiles.current(this);
@@ -404,7 +605,7 @@ public class LauncherActivity extends Activity {
 
         View wcard = buildWeatherCard();
         wcard.setTag(WeatherView.OCCLUDE);
-        band.addView(wcard, new LinearLayout.LayoutParams(0, dp(196), featured.isEmpty() ? 1f : 1.12f));
+        band.addView(wcard, new LinearLayout.LayoutParams(0, dp(196), featured.isEmpty() ? 1f : 1.22f));
 
         if (!featured.isEmpty()) {
             LinearLayout fcol = new LinearLayout(this);
@@ -422,7 +623,7 @@ public class LauncherActivity extends Activity {
             fr.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
             fr.setClipToPadding(false);
             fr.setClipChildren(false);
-            fr.setAdapter(new TileAdapter(featured, 190, 107));
+            fr.setAdapter(new TileAdapter(featured, 190, 107, true));
             fcol.addView(fr, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             band.addView(fcol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -435,7 +636,9 @@ public class LauncherActivity extends Activity {
         final float rad = dp(22);
         wrap.setBackground(Glass.card(theme.surfaceColor, theme.accentColor, false, rad));
         Glass.clipRound(wrap, rad);
-        if (curWx != null && curWx.valid())
+        wrap.setTag(R.id.tag_wfx_surface, Boolean.TRUE);
+        wrap.setTag(R.id.tag_wfx_key, "hero");
+        if (!theme.weatherFx && curWx != null && curWx.valid())
             wrap.setForeground(new WeatherSkin(curWx.category, curWx.intensity, curWx.isFreezing(), Glass.D).radius(rad));
         wrap.setFocusable(true);
         wrap.setOnClickListener(v -> CardFx.click(v, rad, accentNow,
@@ -454,35 +657,39 @@ public class LauncherActivity extends Activity {
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         glanceIcon = new TextView(this);
-        glanceIcon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
-        glanceIcon.setPadding(0, 0, dp(12), 0);
+        glanceIcon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+        glanceIcon.setPadding(0, 0, dp(10), 0);
         top.addView(glanceIcon);
         glanceTemp = new TextView(this);
         glanceTemp.setTypeface(Fonts.display, Typeface.BOLD);
         glanceTemp.setTextColor(theme.textColor);
-        glanceTemp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 44);
+        glanceTemp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 40);
         glanceTemp.setIncludeFontPadding(false);
-        glanceTemp.setPadding(0, 0, dp(16), 0);
+        glanceTemp.setPadding(0, 0, dp(12), 0);
         top.addView(glanceTemp);
         LinearLayout mid = new LinearLayout(this);
         mid.setOrientation(LinearLayout.VERTICAL);
         glanceCond = new TextView(this);
         glanceCond.setTypeface(Fonts.display);
         glanceCond.setTextColor(theme.accentColor);
-        glanceCond.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        glanceCond.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         glanceCond.setMaxLines(1); glanceCond.setEllipsize(TextUtils.TruncateAt.END);
-        glanceCond.setAutoSizeTextTypeUniformWithConfiguration(11, 17, 1, TypedValue.COMPLEX_UNIT_SP);
+        glanceCond.setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, TypedValue.COMPLEX_UNIT_SP);
         glanceHilo = new TextView(this);
         glanceHilo.setTypeface(Fonts.body);
         glanceHilo.setTextColor(theme.textColor);
         glanceHilo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        glanceHilo.setMaxLines(1); glanceHilo.setEllipsize(TextUtils.TruncateAt.END);
+        glanceHilo.setAutoSizeTextTypeUniformWithConfiguration(11, 13, 1, TypedValue.COMPLEX_UNIT_SP);
         glancePlace = new TextView(this);
         glancePlace.setTypeface(Fonts.body);
         glancePlace.setTextColor(theme.textDimColor);
         glancePlace.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         glancePlace.setMaxLines(2); glancePlace.setEllipsize(TextUtils.TruncateAt.END);   // place, then model · updated
-        // autosize only shrinks text in a fixed height, so the condition gets one ("Torrential Downpour" fits)
-        mid.addView(glanceCond, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(24)));
+        glancePlace.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1, TypedValue.COMPLEX_UNIT_SP);
+        // autosize only needs the width; letting the height wrap avoids clipping at large font scales
+        mid.addView(glanceCond, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
         mid.addView(glanceHilo); mid.addView(glancePlace);
         top.addView(mid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         // the next 8 hours fill the card's right side (the whole card opens the full Weather screen)
@@ -490,7 +697,7 @@ public class LauncherActivity extends Activity {
         glanceHourly.setHours(8);
         glanceHourly.setFonts(Fonts.display, Fonts.body);
         glanceHourly.setColors(theme.textColor, theme.textDimColor, theme.accentColor);
-        LinearLayout.LayoutParams ghl = new LinearLayout.LayoutParams(dp(172), dp(66));
+        LinearLayout.LayoutParams ghl = new LinearLayout.LayoutParams(dp(140), dp(66));
         ghl.setMarginStart(dp(6));
         top.addView(glanceHourly, ghl);
         col.addView(top);
@@ -528,12 +735,15 @@ public class LauncherActivity extends Activity {
         val.setTextColor(theme.textColor);
         val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         val.setSingleLine(true); val.setGravity(Gravity.CENTER);
+        val.setEllipsize(TextUtils.TruncateAt.END);
         val.setText("—");
         TextView lab = new TextView(this);
         lab.setTypeface(Fonts.body);
         lab.setTextColor(theme.textDimColor);
         lab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
         lab.setLetterSpacing(0.06f); lab.setGravity(Gravity.CENTER);
+        lab.setSingleLine(true);
+        lab.setEllipsize(TextUtils.TruncateAt.END);
         lab.setText(label);
         cell.addView(val); cell.addView(lab);
         parent.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -544,7 +754,7 @@ public class LauncherActivity extends Activity {
     private void updateChrome() {
         Date now = new Date();
         if (barClock != null) barClock.setAccent(accentNow);   // 24-hour color shift
-        if (barDate != null) barDate.setText(new SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now).toUpperCase(Locale.getDefault()));
+        if (barDate != null) barDate.setText(new SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(now).toUpperCase(Locale.getDefault()));
         if (barWx == null) updateWeatherUi();
     }
 
@@ -606,6 +816,7 @@ public class LauncherActivity extends Activity {
                     c.setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP);
                     c.setGravity(Gravity.CENTER);
                     c.setMaxLines(1);
+                    c.setEllipsize(TextUtils.TruncateAt.END);
                     android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
                     sb.append(curWx.fcDay[i].toUpperCase(Locale.getDefault())).append(" ")
                       .append(Wx.glyph(curWx.fcCode[i])).append(" ");
@@ -704,9 +915,183 @@ public class LauncherActivity extends Activity {
         if (packagesChanged != null) { try { unregisterReceiver(packagesChanged); } catch (Exception ignored) {} }
         sky.removeCallbacks(skyTick);
         if (engine != null) engine.stop();
+        if (weatherFx != null) {
+            try { weatherFx.destroy(); } catch (Exception ignored) {}
+            weatherFx = null;
+        }
+        if (weatherFxSky != null) {
+            try { weatherFxSky.destroy(); } catch (Exception ignored) {}
+            weatherFxSky = null;
+        }
     }
 
-    @Override public void onBackPressed() { /* HOME is the root; swallow BACK */ }
+    @Override public void onBackPressed() {
+        if (menu != null) { MenuOverlay.close(menu); menu = null; return; }
+        /* HOME is the root; swallow BACK */
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (code == 7) refreshRows();   // Continue watching can appear now
+    }
+
+    /** Bring the section holding the card we're about to focus into view (returning from an app). */
+    private void scrollHome(final int rowPos) {
+        if (homeRv != null) homeRv.post(() -> homeRv.scrollToPosition(rowPos));
+    }
+
+    private void focusCard(final RecyclerView row, final int pos) {        row.scrollToPosition(pos);
+        row.post(() -> {
+            View v = row.getLayoutManager() == null ? null : row.getLayoutManager().findViewByPosition(pos);
+            if (v instanceof ViewGroup && ((ViewGroup) v).getChildCount() > 0)
+                ((ViewGroup) v).getChildAt(0).requestFocus();
+        });
+    }
+
+    private int indexOfLastApp(List<Playback> items) {
+        List<String> keys = usage.recentKeys(1);
+        if (keys.isEmpty() || !keys.get(0).startsWith("app:")) return -1;
+        String pkg = keys.get(0).substring(4);
+        for (int i = 0; i < items.size(); i++) if (pkg.equals(items.get(i).pkg)) return i;
+        return -1;
+    }
+
+    private static int indexOfKey(List<Tile> tiles, String key) {
+        for (int i = 0; i < tiles.size(); i++) if (key != null && key.equals(tiles.get(i).key)) return i;
+        return -1;
+    }
+
+    // ---------- Continue watching / My List ----------
+
+    private final WatchAdapter.Listener watchListener = new WatchAdapter.Listener() {
+        @Override public void onOpen(Playback p) { openPlayback(p); }
+        @Override public void onMenu(Playback p, View anchor) { showWatchMenu(p); }
+    };
+
+    private void openPlayback(Playback p) {
+        if (p == null) return;
+        usage.record("app:" + p.pkg);
+        homePrefs.markSeen(p.pkg);
+        // Resume the exact episode first; if the app can't resolve its published link, just open it.
+        Intent deep = WatchNext.deepLinkIntent(p);
+        if (deep != null) {
+            try { startActivity(deep); return; } catch (Exception ignored) {}
+        }
+        Intent app = WatchNext.appIntent(this, p);
+        if (app == null) { toast("Can't open " + p.appLabel); return; }
+        try { startActivity(app); } catch (Exception e) { toast("Can't open " + p.appLabel); }
+    }
+
+    private void showWatchMenu(final Playback p) {
+        dismissMenu();
+        List<String> labels = new ArrayList<>();
+        List<Runnable> runs = new ArrayList<>();
+        labels.add("Resume");
+        runs.add(() -> openPlayback(p));
+        final boolean saved = watchStore.inList(p.id);
+        labels.add(saved ? "Remove from My List" : "Save to My List");
+        runs.add(() -> {
+            if (saved) watchStore.remove(p.id); else watchStore.add(p);
+            refreshRows();
+        });
+        if (!watchStore.isHidden(p.id)) {
+            labels.add("Remove from Continue watching");
+            runs.add(() -> { watchStore.hide(p.id); refreshRows(); });
+        }
+        labels.add("App info");
+        runs.add(() -> appInfo(p.pkg));
+        String sub = p.appLabel == null ? "" : p.appLabel;
+        if (p.subtitle != null && !p.subtitle.isEmpty()) sub += "  ·  " + p.subtitle;
+        menu = MenuOverlay.show(root, theme, p.title, sub, labels, runs, () -> menu = null);
+    }
+
+    private void dismissMenu() {
+        if (menu != null) MenuOverlay.close(menu);
+    }
+
+    // ---------- app tiles: long-press sheet ----------
+
+    private void showAppMenu(final Tile t) {
+        dismissMenu();
+        List<String> labels = new ArrayList<>();
+        List<Runnable> runs = new ArrayList<>();
+        labels.add("Open");
+        runs.add(() -> launchTile(t));
+        final boolean saved = watchStore.inList("app|" + t.key);
+        labels.add(saved ? "Remove from My List" : "Save to My List");
+        runs.add(() -> {
+            if (saved) watchStore.remove("app|" + t.key); else watchStore.add(appPlayback(t));
+            refreshRows();
+        });
+        labels.add("Move left");
+        runs.add(() -> moveApp(t, -1));
+        labels.add("Move right");
+        runs.add(() -> moveApp(t, 1));
+        if (!homePrefs.isHidden(t.key)) {
+            labels.add("Hide from home");
+            runs.add(() -> { homePrefs.hide(t.key); refreshRows(); });
+        }
+        labels.add("App info");
+        runs.add(() -> appInfo(t.key));
+        if (canUninstall(t.key)) {
+            labels.add("Uninstall");
+            runs.add(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + t.key))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Exception ignored) {}
+            });
+        }
+        menu = MenuOverlay.show(root, theme, t.label, t.key, labels, runs, () -> menu = null);
+    }
+
+    private Playback appPlayback(Tile t) {
+        Playback p = new Playback();
+        p.pkg = t.key;
+        p.appLabel = t.label;
+        p.title = t.label;
+        p.id = "app|" + t.key;
+        p.lastEngagement = System.currentTimeMillis();
+        return p;
+    }
+
+    private void launchTile(Tile t) {
+        usage.record(usageKey(t));
+        if (t.kind == Tile.Kind.APP) homePrefs.markSeen(t.key);
+        try {
+            if (t.launch != null) startActivity(t.launch);
+        } catch (Exception ignored) {}
+    }
+
+    private void moveApp(Tile t, int dir) {
+        if (appsAdapter == null) return;
+        int i = indexOfKey(appsAdapter.tiles, t.key);
+        int j = i + dir;
+        if (i < 0 || j < 0 || j >= appsAdapter.tiles.size()) return;
+        java.util.Collections.swap(appsAdapter.tiles, i, j);
+        appsAdapter.notifyItemMoved(i, j);
+        homePrefs.persistOrder(appsAdapter.tiles);   // an explicit order now beats learned sorting
+    }
+
+    private boolean canUninstall(String pkg) {
+        try {
+            android.content.pm.ApplicationInfo ai = getPackageManager().getApplicationInfo(pkg, 0);
+            return (ai.flags & (android.content.pm.ApplicationInfo.FLAG_SYSTEM
+                    | android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) == 0;
+        } catch (Exception e) { return false; }
+    }
+
+    private void appInfo(String pkg) {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception ignored) {}
+    }
+
+    private void toast(String msg) {
+        try { android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show(); }
+        catch (Exception ignored) {}
+    }
 
     // ===== Adapters =====
 
@@ -734,24 +1119,47 @@ public class LauncherActivity extends Activity {
             Row r = data.get(pos);
             if (r.type == ROW_HERO) { updateWeatherUi(); return; }
             SectionVH s = (SectionVH) vh;
-            s.header.setText(r.section.title.toUpperCase(Locale.getDefault()));
-            s.row.setAdapter(new TileAdapter(r.section.tiles));
-            if (r.section.recent && focusRecent) {
+            Section sec = r.section;
+            s.header.setText(sec.title.toUpperCase(Locale.getDefault()));
+            if (sec.inputsRow) {
+                s.action.setVisibility(View.VISIBLE);
+                s.action.setText("SET UP");
+                s.action.setOnClickListener(v -> CardFx.click(v, dp(12), accentNow, () -> {
+                    try { startActivity(new Intent(LauncherActivity.this, InputsActivity.class)); }
+                    catch (Exception ignored) {}
+                }));
+            } else {
+                s.action.setVisibility(View.GONE);
+                s.action.setOnClickListener(null);
+            }
+            if (sec.kind == Section.TILES) {
+                TileAdapter a = new TileAdapter(sec.tiles);
+                s.row.setAdapter(a);
+                if (sec.appsRow) appsAdapter = a;   // keep the live shelf for reordering
+            } else {
+                // watch rows are always horizontal shelves, even when app rows are a grid
+                if (!(s.row.getLayoutManager() instanceof LinearLayoutManager))
+                    s.row.setLayoutManager(new LinearLayoutManager(LauncherActivity.this,
+                            RecyclerView.HORIZONTAL, false));
+                s.row.setAdapter(new WatchAdapter(LauncherActivity.this, theme, sec.watch,
+                        sec.kind == Section.MYLIST, watchListener));
+            }
+            if (sec.recent && focusRecent) {
                 focusRecent = false;
-                s.row.scrollToPosition(0);
-                s.row.post(() -> {
-                    View first = s.row.getLayoutManager() == null ? null : s.row.getLayoutManager().findViewByPosition(0);
-                    if (first instanceof ViewGroup && ((ViewGroup) first).getChildCount() > 0)
-                        ((ViewGroup) first).getChildAt(0).requestFocus();
-                });
+                scrollHome(pos);
+                focusCard(s.row, 0);
+            } else if (sec.kind == Section.WATCH && focusRecent) {
+                // land on what was just playing, like Google TV, when the row has that app
+                int idx = indexOfLastApp(sec.watch);
+                if (idx >= 0) { focusRecent = false; scrollHome(pos); focusCard(s.row, idx); }
             }
         }
         @Override public int getItemCount() { return data.size(); }
     }
 
     static class SectionVH extends RecyclerView.ViewHolder {
-        final TextView header; final RecyclerView row;
-        SectionVH(View v, TextView h, RecyclerView r) { super(v); header = h; row = r; }
+        final TextView header; final RecyclerView row; final TextView action;
+        SectionVH(View v, TextView h, RecyclerView r, TextView a) { super(v); header = h; row = r; action = a; }
     }
 
     /** section = gothic header + accent rule, then a horizontal shelf of tiles. */
@@ -776,11 +1184,33 @@ public class LauncherActivity extends Activity {
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, dp(14), 1f);
         rlp.setMargins(dp(16), 0, dp(6), 0);
         headRow.addView(rule, rlp);
+
+        // "Set up" lives in the Inputs header: a visible way into naming each port, instead of
+        // relying on people discovering the long-press.
+        TextView action = new TextView(ctx);
+        action.setTypeface(Fonts.body, Typeface.BOLD);
+        action.setText("");
+        action.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        action.setLetterSpacing(0.08f);
+        action.setTextColor(theme.accentColor);
+        action.setPadding(dp(12), dp(5), dp(12), dp(5));
+        final float arad = dp(12);
+        action.setBackground(Glass.card(theme.surfaceColor, theme.accentColor, false, arad));
+        action.setFocusable(true);
+        action.setVisibility(View.GONE);
+        action.setOnFocusChangeListener((v, has) -> {
+            v.setBackground(Glass.card(theme.surfaceColor, accentNow, has, arad));
+            CardFx.focus(v, has, 1.08f, arad, accentNow, theme.focusAnimMs);
+        });
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        alp.setMarginStart(dp(10));
+        headRow.addView(action, alp);
         colv.addView(headRow);
 
         RecyclerView r = new RecyclerView(ctx);
         if ("grid".equals(theme.listStyle)) {
-            r.setLayoutManager(new GridLayoutManager(ctx, 5));
+            r.setLayoutManager(new GridLayoutManager(ctx, gridSpans()));
         } else {
             r.setLayoutManager(new LinearLayoutManager(ctx, RecyclerView.HORIZONTAL, false));
         }
@@ -790,21 +1220,25 @@ public class LauncherActivity extends Activity {
         r.setPadding(0, 0, 0, dp(2));
         colv.addView(r, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return new SectionVH(colv, h, r);
+        return new SectionVH(colv, h, r, action);
     }
 
     class TileAdapter extends RecyclerView.Adapter<TileAdapter.VH> {
         final List<Tile> tiles;
         final int wDp, hDp;
-        TileAdapter(List<Tile> t) { this(t, theme.tileWidthDp, theme.tileHeightDp); }
-        TileAdapter(List<Tile> t, int wDp, int hDp) { tiles = t; this.wDp = wDp; this.hDp = hDp; }
+        final boolean alwaysLabel;
+        TileAdapter(List<Tile> t) { this(t, theme.tileWidthDp, theme.tileHeightDp, false); }
+        TileAdapter(List<Tile> t, int wDp, int hDp) { this(t, wDp, hDp, false); }
+        TileAdapter(List<Tile> t, int wDp, int hDp, boolean alwaysLabel) {
+            tiles = t; this.wDp = wDp; this.hDp = hDp; this.alwaysLabel = alwaysLabel;
+        }
 
         class VH extends RecyclerView.ViewHolder {
             FrameLayout card; ImageView img; TextView glyph; TextView label;
-            LinearLayout cap; TextView capTitle, capSub; ImageView capBadge;
+            LinearLayout cap; TextView capTitle, capSub; ImageView capBadge; TextView newTag;
             android.graphics.drawable.Drawable skin;
-            VH(View v, FrameLayout c, ImageView i, TextView g, TextView l, LinearLayout cp, TextView ct, TextView cs, ImageView cb) {
-                super(v); card = c; img = i; glyph = g; label = l; cap = cp; capTitle = ct; capSub = cs; capBadge = cb;
+            VH(View v, FrameLayout c, ImageView i, TextView g, TextView l, LinearLayout cp, TextView ct, TextView cs, ImageView cb, TextView nt) {
+                super(v); card = c; img = i; glyph = g; label = l; cap = cp; capTitle = ct; capSub = cs; capBadge = cb; newTag = nt;
             }
         }
 
@@ -823,6 +1257,7 @@ public class LauncherActivity extends Activity {
             float rad = dp(theme.cornerRadiusDp);
             card.setBackground(Glass.card(theme.surfaceColor, accentNow, false, rad));
             card.setRadius(rad);   // rounds itself; outline clipping drops out on focused cards here
+            card.setTag(R.id.tag_wfx_surface, Boolean.TRUE);
             card.setTag(WeatherView.OCCLUDE);
             card.setFocusable(true);
             card.setFocusableInTouchMode(true);
@@ -841,6 +1276,7 @@ public class LauncherActivity extends Activity {
             glyph.setLetterSpacing(0.05f);
             glyph.setPadding(dp(10), dp(6), dp(10), dp(6));
             glyph.setMaxLines(2);
+            glyph.setEllipsize(TextUtils.TruncateAt.END);
             // shrink long names to fit instead of spilling out of the card
             glyph.setAutoSizeTextTypeUniformWithConfiguration(10, 20, 1, TypedValue.COMPLEX_UNIT_SP);
             card.addView(glyph, new FrameLayout.LayoutParams(
@@ -875,14 +1311,16 @@ public class LauncherActivity extends Activity {
             capTitle.setTextColor(0xFFF4ECDC);
             capTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
             capTitle.setLetterSpacing(0.06f);
-            capTitle.setSingleLine(true);
+            capTitle.setMaxLines(2);
             capTitle.setEllipsize(TextUtils.TruncateAt.END);
+            capTitle.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, TypedValue.COMPLEX_UNIT_SP);
             capTitle.setShadowLayer(dp(6), 0, dp(1), 0xCC000000);
             TextView capSub = new TextView(c);
             capSub.setTypeface(Fonts.body, Typeface.BOLD);
             capSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
             capSub.setLetterSpacing(0.16f);
             capSub.setSingleLine(true);
+            capSub.setEllipsize(TextUtils.TruncateAt.END);
             capSub.setShadowLayer(dp(4), 0, dp(1), 0xCC000000);
             LinearLayout titleRow = new LinearLayout(c);
             titleRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -899,14 +1337,37 @@ public class LauncherActivity extends Activity {
             card.addView(cap, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+            // "NEW" chip on apps installed in the last two weeks that haven't been opened yet
+            TextView newTag = new TextView(c);
+            newTag.setText("NEW");
+            newTag.setTypeface(Fonts.body, Typeface.BOLD);
+            newTag.setTextColor(theme.bgColor);
+            newTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+            newTag.setLetterSpacing(0.14f);
+            newTag.setGravity(Gravity.CENTER);
+            newTag.setPadding(dp(7), dp(3), dp(7), dp(3));
+            android.graphics.drawable.GradientDrawable nbg = new android.graphics.drawable.GradientDrawable();
+            nbg.setColor(theme.accentColor);
+            nbg.setCornerRadius(dp(10));
+            newTag.setBackground(nbg);
+            FrameLayout.LayoutParams nlp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.END);
+            nlp.setMargins(0, dp(8), dp(8), 0);
+            newTag.setVisibility(View.GONE);
+            card.addView(newTag, nlp);
+
             wrap.addView(card);
-            return new VH(wrap, card, img, glyph, label, cap, capTitle, capSub, capBadge);
+            return new VH(wrap, card, img, glyph, label, cap, capTitle, capSub, capBadge, newTag);
         }
 
         @Override public void onBindViewHolder(@NonNull VH vh, int pos) {
             final Tile t = tiles.get(pos);
+            vh.card.setTag(R.id.tag_wfx_key, t.key);
             final float rad = dp(theme.cornerRadiusDp);
             vh.label.setText(t.label);
+            boolean showName = t.kind == Tile.Kind.APP && t.art == 0;   // art cards carry a caption
+            vh.label.setAlpha(alwaysLabel && showName ? 1f : 0f);
             vh.cap.setVisibility(t.art != 0 ? View.VISIBLE : View.GONE);
             if (t.art != 0) {
                 vh.img.setImageResource(t.art);
@@ -928,15 +1389,14 @@ public class LauncherActivity extends Activity {
             // full-bleed cards have no glass behind them (nothing would show but its corners)
             vh.card.setBackground(fullBleed ? null : Glass.card(theme.surfaceColor, accentNow, false, rad));
             // organic weather treatment baked into every card (frost/rain/warm glow), kept subtle
-            vh.skin = theme.weather && curWx != null && curWx.valid()
+            vh.skin = theme.weather && !theme.weatherFx && curWx != null && curWx.valid()
                     ? new WeatherSkin(curWx.category, curWx.intensity, curWx.isFreezing(), Glass.D).radius(rad) : null;
             vh.card.setForeground(vh.skin);
+            vh.newTag.setVisibility(t.isNew ? View.VISIBLE : View.GONE);
             ((com.sharttv.launcher.ui.CardFrame) vh.card).setRing(vh.card.isFocused(), accentNow);
             vh.card.setOnClickListener(v -> CardFx.click(v, rad, accentNow, () -> {
-                try {
-                    usage.record(usageKey(t));   // learn what gets used
-                    if (t.launch != null) startActivity(t.launch);
-                } catch (Exception ignored) {}
+                vh.newTag.setVisibility(View.GONE);
+                launchTile(t);
             }));
             if (t.kind == Tile.Kind.INPUT) {
                 // long-press OK: name this input and pick its card ("Steam Deck", "Mac mini", ...)
@@ -950,6 +1410,12 @@ public class LauncherActivity extends Activity {
                     } catch (Exception ignored) {}
                     return true;
                 });
+            } else if (t.kind == Tile.Kind.APP) {
+                // long-press OK: open / save / move / hide / app info / uninstall
+                vh.card.setOnLongClickListener(v -> {
+                    showAppMenu(t);
+                    return true;
+                });
             } else vh.card.setOnLongClickListener(null);
             vh.card.setOnFocusChangeListener((v, has) -> {
                 int ring = (theme.weather && curWx != null && curWx.isFreezing())
@@ -958,8 +1424,7 @@ public class LauncherActivity extends Activity {
                 // the ring sits ABOVE the art (the background one is hidden under full-bleed images)
                 ((com.sharttv.launcher.ui.CardFrame) v).setRing(has, ring);
                 CardFx.focus(v, has, theme.focusScale ? theme.focusScaleAmount : 1f, rad, ring, theme.focusAnimMs);
-                boolean showName = t.kind == Tile.Kind.APP && t.art == 0;   // art cards carry a caption
-                vh.label.animate().alpha(has && showName ? 1f : 0f).setDuration(theme.focusAnimMs).start();
+                vh.label.animate().alpha((has || alwaysLabel) && showName ? 1f : 0f).setDuration(theme.focusAnimMs).start();
             });
         }
         @Override public int getItemCount() { return tiles.size(); }

@@ -177,6 +177,8 @@ public class WeatherEngine {
 
     private android.location.Location currentLocation(android.location.LocationManager lm) {
         if (android.os.Build.VERSION.SDK_INT < 30
+                || ctx.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED
                 || !lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER)) return null;
         final android.location.Location[] out = {null};
         final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);

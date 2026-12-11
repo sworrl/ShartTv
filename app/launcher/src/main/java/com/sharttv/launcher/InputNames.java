@@ -19,6 +19,7 @@ public class InputNames {
             "PC & handheld", "Nintendo", "PlayStation", "Xbox", "Sega", "Retro & classic", "Computers & media"};
 
     public static final Preset[] PRESETS = {
+            new Preset("thispc", "This PC", "PC & handheld", R.drawable.art_dev_gamingpc),
             new Preset("steamdeck", "Steam Deck", "PC & handheld", R.drawable.art_dev_steamdeck),
             new Preset("rogally", "ROG Ally", "PC & handheld", R.drawable.art_game_rogally),
             new Preset("legiongo", "Legion Go", "PC & handheld", R.drawable.art_game_legiongo),

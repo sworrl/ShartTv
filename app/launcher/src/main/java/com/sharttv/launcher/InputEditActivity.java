@@ -86,6 +86,8 @@ public class InputEditActivity extends Activity {
         title.setTextColor(t.textColor);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
         title.setLetterSpacing(0.16f);
+        title.setMaxLines(1);
+        title.setEllipsize(TextUtils.TruncateAt.END);
         col.addView(title);
         TextView hint = new TextView(this);
         hint.setTypeface(Fonts.body);
@@ -122,7 +124,7 @@ public class InputEditActivity extends Activity {
         nlp.setMarginEnd(dp(18));
         top.addView(name, nlp);
         top.addView(pill("Save", true, v -> save()));
-        top.addView(pill("Reset to " + (port == null ? "default" : port), false, v -> {
+        top.addView(pill("Reset", false, v -> {
             InputNames.reset(this, id);
             finish();
         }));
@@ -236,8 +238,8 @@ public class InputEditActivity extends Activity {
             View again = grid.findViewWithTag("art:" + key);
             if (again != null) again.requestFocus();
         }));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(158), dp(84));
-        lp.setMargins(0, dp(6), dp(12), dp(6));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(154), dp(84));
+        lp.setMargins(0, dp(6), dp(10), dp(6));
         c.setLayoutParams(lp);
         return c;
     }
@@ -247,6 +249,10 @@ public class InputEditActivity extends Activity {
         p.setTypeface(Fonts.body, Typeface.BOLD);
         p.setText(text);
         p.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        p.setMaxLines(1);
+        p.setEllipsize(TextUtils.TruncateAt.END);
+        p.setMaxWidth(dp(170));
+        p.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, TypedValue.COMPLEX_UNIT_SP);
         p.setPadding(dp(20), dp(8), dp(20), dp(8));
         p.setFocusable(true);
         p.setTag(WeatherView.OCCLUDE);

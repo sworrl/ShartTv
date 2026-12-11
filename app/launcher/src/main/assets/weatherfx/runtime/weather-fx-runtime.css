@@ -1,0 +1,1245 @@
+/* ==========================================================================
+   @falcontechnix/weather-fx standalone stylesheet
+   Zero external CSS framework required.
+   ========================================================================== */
+
+.wfx-webgl-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 34;
+  pointer-events: none;
+}
+
+.wfx-surface-canvas {
+  position: absolute;
+  left: 0;
+  right: 0;
+  width: 100%;
+  z-index: 35;
+  pointer-events: none;
+}
+
+.wfx-air-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 35;
+  pointer-events: none;
+}
+
+/* Frost & surface adhesion targets (preserve sticky/fixed/absolute positioning utilities) */
+:where(.wfx-pill, [data-wfx-pill], .wfx-surface, [data-wfx-surface], .wfx-temp-frost, .jb-sensor-frost):not(.fixed):not(.sticky):not(.absolute) {
+  position: relative;
+}
+
+:where(.wfx-header, [data-wfx-header]):not(.fixed):not(.sticky):not(.absolute) {
+  position: relative;
+}
+
+[data-wfx-pos-rel='1'] {
+  position: relative;
+}
+
+html[data-wfx-frost='on'] .wfx-header,
+html[data-wfx-frost='on'] [data-wfx-header] {
+  border-bottom-color: rgba(186, 230, 253, var(--wfx-frost-border-op, 0.44));
+  box-shadow: inset 0 -1px 0 rgba(224, 242, 254, var(--wfx-frost-border-op, 0.36));
+}
+
+html[data-wfx-frost='on'] .wfx-pill,
+html[data-wfx-frost='on'] [data-wfx-pill],
+html[data-wfx-frost='on'] [data-wfx-frosted='pill'] {
+  border-color: rgba(186, 230, 253, var(--wfx-frost-border-op, 0.42));
+}
+
+/* Non-tiled tapered snow-drift cornice seated across pill tops */
+html[data-wfx-frost='on'] .wfx-pill::before,
+html[data-wfx-frost='on'] [data-wfx-pill]::before,
+html[data-wfx-frost='on'] [data-wfx-frosted='pill']::before {
+  content: '';
+  position: absolute;
+  top: var(--wfx-frost-cap-top, -7px);
+  left: 10px;
+  right: 10px;
+  height: var(--wfx-frost-cap-h, 9px);
+  pointer-events: none;
+  z-index: 6;
+  opacity: var(--wfx-frost-rim-op, 0);
+  background-image: var(--wfx-snow-cap-url, none);
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  background-size: 100% 100%;
+  filter: drop-shadow(0 1px 2px rgba(15, 58, 92, 0.42));
+  transition: opacity 0.45s ease;
+}
+
+/* Live snow/sleet uses interactive canvas heightfields on surface physics targets */
+html[data-wfx-wx='snow'] .wfx-pill::before,
+html[data-wfx-wx='sleet'] .wfx-pill::before,
+html[data-wfx-wx='snow'] [data-wfx-pill]::before,
+html[data-wfx-wx='sleet'] [data-wfx-pill]::before,
+html[data-wfx-wx='snow'] [data-wfx-frosted='pill']::before,
+html[data-wfx-wx='sleet'] [data-wfx-frosted='pill']::before {
+  display: none;
+}
+
+/* Dendritic 60-degree crystals + FFT-seeded per-element corner composition */
+html[data-wfx-frost='on'] .wfx-pill::after,
+html[data-wfx-frost='on'] [data-wfx-pill]::after,
+html[data-wfx-frost='on'] [data-wfx-frosted='pill']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+  opacity: calc(var(--wfx-frost-corner-op, 0) * var(--wfx-el-op, 1));
+  background-image:
+    var(--wfx-el-frost-top, var(--wfx-frost-top-url, none)),
+    var(--wfx-el-frost-tl, var(--wfx-frost-tl-url, none)),
+    var(--wfx-el-frost-tr, var(--wfx-frost-tr-url, none)),
+    var(--wfx-el-frost-bl, var(--wfx-frost-bl-url, none)),
+    var(--wfx-el-frost-br, var(--wfx-frost-br-url, none));
+  background-position: var(--wfx-el-top-x, 0px) top, top left, top right, bottom left, bottom right;
+  background-repeat: repeat-x, no-repeat, no-repeat, no-repeat, no-repeat;
+  background-size:
+    256px min(34px, 42%),
+    min(var(--wfx-el-tl-w, 136px), 48%) min(var(--wfx-el-tl-h, 92px), 54%),
+    min(var(--wfx-el-tr-w, 136px), 48%) min(var(--wfx-el-tr-h, 92px), 54%),
+    min(var(--wfx-el-bl-w, 136px), 48%) min(var(--wfx-el-bl-h, 92px), 54%),
+    min(var(--wfx-el-br-w, 136px), 48%) min(var(--wfx-el-br-h, 92px), 54%);
+  transition: opacity 0.45s ease;
+}
+
+html[data-wfx-frost='on'] .wfx-surface,
+html[data-wfx-frost='on'] [data-wfx-surface],
+html[data-wfx-frost='on'] [data-wfx-frosted='surface'] {
+  border-top-color: rgba(186, 230, 253, var(--wfx-frost-border-op, 0.38));
+}
+
+html[data-wfx-frost='on'] .wfx-surface::after,
+html[data-wfx-frost='on'] [data-wfx-surface]::after,
+html[data-wfx-frost='on'] [data-wfx-frosted='surface']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+  opacity: calc(var(--wfx-frost-corner-op, 0) * var(--wfx-el-op, 1));
+  box-shadow:
+    inset 0 0 0 1px rgba(186, 230, 253, 0.22),
+    inset 0 1px 0 rgba(224, 242, 254, 0.5);
+  background-image:
+    var(--wfx-snow-tile-url, none),
+    var(--wfx-el-frost-top, var(--wfx-frost-top-url, none)),
+    var(--wfx-el-frost-tl, var(--wfx-frost-tl-url, none)),
+    var(--wfx-el-frost-tr, var(--wfx-frost-tr-url, none)),
+    var(--wfx-el-frost-bl, var(--wfx-frost-bl-url, none)),
+    var(--wfx-el-frost-br, var(--wfx-frost-br-url, none));
+  background-position:
+    var(--wfx-el-snow-x, 0px) top,
+    var(--wfx-el-top-x, 0px) top,
+    top left,
+    top right,
+    bottom left,
+    bottom right;
+  background-repeat: repeat-x, repeat-x, no-repeat, no-repeat, no-repeat, no-repeat;
+  background-size:
+    256px var(--wfx-frost-cap-h, 10px),
+    256px min(34px, 42%),
+    min(var(--wfx-el-tl-w, 136px), 48%) min(var(--wfx-el-tl-h, 92px), 54%),
+    min(var(--wfx-el-tr-w, 136px), 48%) min(var(--wfx-el-tr-h, 92px), 54%),
+    min(var(--wfx-el-bl-w, 136px), 48%) min(var(--wfx-el-bl-h, 92px), 54%),
+    min(var(--wfx-el-br-w, 136px), 48%) min(var(--wfx-el-br-h, 92px), 54%);
+  transition: opacity 0.45s ease;
+}
+
+/* Controls poking through accumulated basin snow/ice receive corner & front-face frost glaze */
+[data-wfx-basin-wrapped='1'][data-wfx-pos-rel='1'] {
+  position: relative;
+}
+
+[data-wfx-basin-wrapped='1'] {
+  box-shadow:
+    inset 0 0 0 1px rgba(186, 230, 253, 0.42),
+    inset 0 1px 4px -1px rgba(224, 242, 254, 0.32),
+    inset 0 -2px 5px -1px rgba(186, 230, 253, 0.28);
+}
+
+[data-wfx-basin-wrapped='1'][data-wfx-basin-pseudo='1']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0.68;
+  background-image:
+    var(--wfx-frost-tl-url, none),
+    var(--wfx-frost-tr-url, none),
+    var(--wfx-frost-bl-url, none),
+    var(--wfx-frost-br-url, none);
+  background-position: top left, top right, bottom left, bottom right;
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat;
+  background-size:
+    min(30px, 28%) min(20px, 46%),
+    min(30px, 28%) min(20px, 46%),
+    min(30px, 28%) min(20px, 46%),
+    min(30px, 28%) min(20px, 46%);
+}
+
+/* Freezing rain glaze: hanging procedural glass icicles along flat header shelf */
+html[data-wfx-glaze='on'] .wfx-header::before,
+html[data-wfx-glaze='on'] [data-wfx-header]::before {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: var(--wfx-icicle-h, 11px);
+  pointer-events: none;
+  z-index: 6;
+  opacity: var(--wfx-glaze-op, 0.85);
+  background-image: var(--wfx-icicle-url, none);
+  background-repeat: repeat-x;
+  background-position: top left;
+  background-size: 256px 100%;
+  filter: drop-shadow(0 2px 3px rgba(14, 116, 144, 0.35));
+}
+
+/* Wet-glass edge highlight on rain, freezing rain, storm, and hail */
+html[data-wfx-wx='rain'] .wfx-surface,
+html[data-wfx-wx='freezing_rain'] .wfx-surface,
+html[data-wfx-wx='storm'] .wfx-surface,
+html[data-wfx-wx='hail'] .wfx-surface,
+html[data-wfx-wx='rain'] [data-wfx-surface],
+html[data-wfx-wx='freezing_rain'] [data-wfx-surface],
+html[data-wfx-wx='storm'] [data-wfx-surface],
+html[data-wfx-wx='hail'] [data-wfx-surface],
+html[data-wfx-wx='rain'] [data-wfx-frosted='surface'],
+html[data-wfx-wx='freezing_rain'] [data-wfx-frosted='surface'],
+html[data-wfx-wx='storm'] [data-wfx-frosted='surface'],
+html[data-wfx-wx='hail'] [data-wfx-frosted='surface'],
+html[data-wfx-wx='rain'] .wfx-pill,
+html[data-wfx-wx='freezing_rain'] .wfx-pill,
+html[data-wfx-wx='storm'] .wfx-pill,
+html[data-wfx-wx='hail'] .wfx-pill,
+html[data-wfx-wx='rain'] [data-wfx-pill],
+html[data-wfx-wx='freezing_rain'] [data-wfx-pill],
+html[data-wfx-wx='storm'] [data-wfx-pill],
+html[data-wfx-wx='hail'] [data-wfx-pill],
+html[data-wfx-wx='rain'] [data-wfx-frosted='pill'],
+html[data-wfx-wx='freezing_rain'] [data-wfx-frosted='pill'],
+html[data-wfx-wx='storm'] [data-wfx-frosted='pill'],
+html[data-wfx-wx='hail'] [data-wfx-frosted='pill'] {
+  border-top-color: rgba(125, 211, 252, 0.55);
+  box-shadow:
+    0 1px 0 rgba(224, 242, 254, 0.48) inset,
+    0 8px 24px -8px rgba(14, 116, 144, 0.32);
+}
+
+html[data-wfx-wx='rain'] .wfx-header,
+html[data-wfx-wx='freezing_rain'] .wfx-header,
+html[data-wfx-wx='storm'] .wfx-header,
+html[data-wfx-wx='hail'] .wfx-header,
+html[data-wfx-wx='rain'] [data-wfx-header],
+html[data-wfx-wx='freezing_rain'] [data-wfx-header],
+html[data-wfx-wx='storm'] [data-wfx-header],
+html[data-wfx-wx='hail'] [data-wfx-header] {
+  border-bottom-color: rgba(56, 189, 248, 0.48);
+}
+
+/* Heat and Haze warm surface rims */
+html[data-wfx-wx='heat'] .wfx-pill,
+html[data-wfx-wx='heat'] [data-wfx-pill],
+html[data-wfx-wx='heat'] [data-wfx-frosted='pill'],
+html[data-wfx-wx='heat'] .wfx-surface,
+html[data-wfx-wx='heat'] [data-wfx-surface],
+html[data-wfx-wx='heat'] [data-wfx-frosted='surface'] {
+  border-top-color: rgba(251, 146, 60, 0.48);
+  box-shadow: 0 1px 0 rgba(253, 224, 71, 0.35) inset;
+}
+
+html[data-wfx-wx='haze'] .wfx-header,
+html[data-wfx-wx='haze'] [data-wfx-header] {
+  border-bottom-color: rgba(245, 158, 11, 0.35);
+}
+
+/* Coastal humidity / breath-figure glass sheen without ice or frost */
+html[data-wfx-humidity] .wfx-surface,
+html[data-wfx-humidity] [data-wfx-surface],
+html[data-wfx-humidity] [data-wfx-frosted='surface'],
+html[data-wfx-humidity] .wfx-pill,
+html[data-wfx-humidity] [data-wfx-pill],
+html[data-wfx-humidity] [data-wfx-frosted='pill'] {
+  box-shadow:
+    inset 0 1px 0 rgba(186, 230, 253, var(--wfx-humidity-op, 0.24)),
+    inset 0 0 18px rgba(125, 211, 252, calc(var(--wfx-humidity-op, 0.24) * 0.28));
+}
+
+html[data-wfx-humidity] .wfx-header,
+html[data-wfx-humidity] [data-wfx-header] {
+  border-bottom-color: rgba(125, 211, 252, var(--wfx-humidity-op, 0.26));
+}
+
+/* Per-sensor and cold-room temperature-reactive frost overlays (0,2,2 overrides deployed site CSS) */
+html .wfx-temp-frost,
+html .jb-sensor-frost {
+  isolation: isolate;
+  overflow: hidden;
+}
+
+html .wfx-temp-frost[data-wfx-temp-frost]::before,
+html .jb-sensor-frost[data-sensor-frost]::before,
+html [data-wfx-temp-frost]::before,
+html [data-sensor-frost]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 2;
+  opacity: var(--wfx-rt-s-frost-op, var(--wfx-s-frost-op, 0.52));
+  background-image:
+    var(--wfx-rt-s-frost-tl, var(--wfx-s-frost-tl, none)),
+    var(--wfx-rt-s-frost-tr, var(--wfx-s-frost-tr, none)),
+    var(--wfx-rt-s-frost-bl, var(--wfx-s-frost-bl, none)),
+    var(--wfx-rt-s-frost-br, var(--wfx-s-frost-br, none)),
+    var(--wfx-rt-s-frost-top, var(--wfx-s-frost-top, none));
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat-x;
+  background-position:
+    top left,
+    top right,
+    bottom left,
+    bottom right,
+    var(--wfx-rt-s-top-x, var(--wfx-s-top-x, 0px)) top;
+  background-size:
+    min(var(--wfx-rt-s-tl-w, var(--wfx-s-tl-w, 108px)), 48%) min(var(--wfx-rt-s-tl-h, var(--wfx-s-tl-h, 76px)), 54%),
+    min(var(--wfx-rt-s-tr-w, var(--wfx-s-tr-w, 120px)), 48%) min(var(--wfx-rt-s-tr-h, var(--wfx-s-tr-h, 82px)), 54%),
+    min(var(--wfx-rt-s-bl-w, var(--wfx-s-bl-w, 118px)), 48%) min(var(--wfx-rt-s-bl-h, var(--wfx-s-bl-h, 80px)), 54%),
+    min(var(--wfx-rt-s-br-w, var(--wfx-s-br-w, 112px)), 48%) min(var(--wfx-rt-s-br-h, var(--wfx-s-br-h, 78px)), 54%),
+    min(300px, 100%) min(34px, 36%);
+}
+
+html .wfx-temp-frost[data-wfx-temp-frost='3'],
+html .wfx-temp-frost[data-wfx-temp-frost='4'],
+html .jb-sensor-frost[data-sensor-frost='3'],
+html .jb-sensor-frost[data-sensor-frost='4'] {
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.55),
+    inset 0 0 18px rgba(125, 211, 252, 0.16);
+}
+
+/* Special event underline along flat header (single or stacked gradients) */
+html[data-wfx-event] .wfx-header::after,
+html[data-wfx-event] [data-wfx-header]::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.5px;
+  pointer-events: none;
+  background: var(
+    --wfx-event-gradient,
+    linear-gradient(90deg, transparent 0%, var(--wfx-event-accent, #38bdf8) 50%, transparent 100%)
+  );
+  opacity: 0.72;
+}
+
+@keyframes wfx-holiday-breathe {
+  0%,
+  100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 0.78;
+  }
+}
+
+.wfx-holiday-aura {
+  position: fixed;
+  inset: 0;
+  z-index: 33;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  animation: wfx-holiday-breathe 7.5s ease-in-out infinite;
+}
+
+@keyframes wfx-candle-flicker {
+  0%,
+  100% {
+    transform: scaleY(1) translateY(0);
+    opacity: 0.95;
+  }
+  45% {
+    transform: scaleY(1.09) scaleX(0.94) translateY(-0.2px);
+    opacity: 1;
+  }
+  75% {
+    transform: scaleY(0.95) scaleX(1.04) translateY(0.1px);
+    opacity: 0.88;
+  }
+}
+
+.wfx-candle-flame {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: wfx-candle-flicker 2.1s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   Atmosphere Studio Badge & Popover UI
+   ========================================================================== */
+
+.wfx-badge-wrap {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  z-index: 46;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.wfx-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(17, 25, 22, 0.9);
+  padding: 6px 8px 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.wfx-badge-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.wfx-badge-tier {
+  border-radius: 9999px;
+  background: rgba(56, 189, 248, 0.16);
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #bae6fd;
+}
+
+.wfx-badge-close {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.wfx-badge-close:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.wfx-studio {
+  margin-bottom: 10px;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 23, 20, 0.95);
+  padding: 12px;
+  font-size: 12px;
+  color: #ffffff;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.wfx-studio-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 8px;
+}
+
+.wfx-studio-title {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: #facc15;
+}
+
+.wfx-studio-reset {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #7dd3fc;
+  cursor: pointer;
+}
+
+.wfx-studio-reset:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.wfx-studio-meta {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.wfx-studio-section {
+  margin: 10px 0 0;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.wfx-studio-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.wfx-studio-chip {
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.wfx-studio-chip:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.wfx-studio-chip--power {
+  flex: 1 1 0;
+  border-radius: 6px;
+  text-align: center;
+}
+
+.wfx-studio-chip--active {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: rgba(125, 211, 252, 0.65);
+  color: #e0f2fe;
+}
+
+.wfx-studio-chip--event {
+  background: rgba(251, 191, 36, 0.24);
+  border-color: rgba(252, 211, 77, 0.62);
+  color: #fef3c7;
+}
+
+.wfx-studio-basin-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.wfx-studio-cta {
+  border: 0;
+  border-radius: 9999px;
+  background: #38bdf8;
+  padding: 5px 11px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #06131f;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wfx-studio-cta:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.wfx-studio-select {
+  margin-top: 5px;
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(9, 14, 12, 0.94);
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   Footer Precipitation Basin UI
+   ========================================================================== */
+
+.wfx-basin {
+  position: relative;
+  width: 100%;
+  overflow: visible;
+  user-select: none;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.wfx-basin-canvas {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: block;
+  width: 100%;
+  pointer-events: none;
+  z-index: 25;
+}
+
+.wfx-basin-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 10px;
+  z-index: 42;
+  display: flex;
+  justify-content: center;
+  padding: 0 12px;
+  pointer-events: none;
+}
+
+.wfx-basin-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(17, 25, 22, 0.92);
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffffff;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.wfx-basin-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.wfx-basin-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #34d399;
+}
+
+.wfx-basin-dot--active {
+  background: #7dd3fc;
+}
+
+.wfx-basin-dot--clearing {
+  background: #fbbf24;
+  animation: wfx-pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes wfx-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.wfx-basin-stage {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #fcd34d;
+}
+
+.wfx-basin-btn {
+  border: 0;
+  border-radius: 9999px;
+  background: #38bdf8;
+  padding: 4px 12px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: #06131f;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.wfx-basin-btn:hover:not(:disabled) {
+  transform: scale(1.03);
+}
+
+.wfx-basin-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.wfx-basin-fills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
+  padding-left: 8px;
+}
+
+.wfx-basin-fill-btn {
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 2px 8px;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.72);
+  cursor: pointer;
+}
+
+.wfx-basin-fill-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.wfx-basin-fill-btn--active {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: rgba(125, 211, 252, 0.6);
+  color: #e0f2fe;
+}
+
+.wfx-basin-levels {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
+  padding-left: 8px;
+}
+
+.wfx-basin-lvl-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.55);
+  margin-right: 2px;
+}
+
+.wfx-basin-lvl-btn {
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 2px 7px;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.72);
+  cursor: pointer;
+}
+
+.wfx-basin-lvl-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.wfx-basin-lvl-btn--active {
+  background: rgba(251, 191, 36, 0.24);
+  border-color: rgba(252, 211, 77, 0.65);
+  color: #fef3c7;
+}
+
+/* ==========================================================================
+   WeatherPill & Retro Forecast / Radar Screens
+   ========================================================================== */
+
+.wfx-floating-pill-wrap {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  z-index: 46;
+}
+
+.wfx-wp-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.wfx-wp-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  background: rgba(250, 204, 21, 0.1);
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+}
+
+.wfx-wp-status--offline {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.1);
+  color: #fca5a5;
+}
+
+.wfx-wp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: wfx-pulse 1.6s ease-in-out infinite;
+}
+
+.wfx-wp-conjoined {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  white-space: nowrap;
+  border-radius: 9999px;
+  border: 1px solid rgba(20, 36, 26, 0.55);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.2) 100%),
+    linear-gradient(100deg, #fde68a 0%, #d4a746 30%, #c89a3a 42%, #8c8a6e 50%, #3f8aaa 58%, #5fbfd9 70%, #2a7d9b 100%);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.85) inset,
+    0 -1.5px 0 rgba(0, 0, 0, 0.22) inset,
+    0 2px 6px rgba(20, 36, 26, 0.32),
+    0 8px 18px -4px rgba(140, 150, 180, 0.45);
+}
+
+.wfx-wp-conjoined--glass {
+  border-color: rgba(212, 167, 70, 0.45);
+  background: linear-gradient(100deg, rgba(28, 22, 12, 0.88) 0%, rgba(16, 18, 24, 0.88) 50%, rgba(12, 28, 44, 0.88) 100%);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.wfx-wp-half {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+  gap: 7px;
+  padding: 5px 14px 5px 8px;
+  font-size: 14px;
+  font-weight: 700;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  color: #14241a;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.wfx-wp-half--host {
+  padding-right: 16px;
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
+}
+
+.wfx-wp-half--viewer {
+  color: #0b2436;
+  padding-left: 16px;
+  border-top-right-radius: 9999px;
+  border-bottom-right-radius: 9999px;
+}
+
+.wfx-wp-conjoined--glass .wfx-wp-half--host {
+  color: #fde68a;
+  text-shadow: none;
+}
+
+.wfx-wp-conjoined--glass .wfx-wp-half--viewer {
+  color: #bae6fd;
+  text-shadow: none;
+}
+
+.wfx-wp-sheen {
+  position: absolute;
+  top: 15%;
+  bottom: 15%;
+  left: 50%;
+  width: 1.5px;
+  transform: translateX(-50%) skewX(-18deg);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.55) 50%, rgba(255, 255, 255, 0) 100%);
+  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+}
+
+.wfx-wp-single {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+  gap: 8px;
+  padding: 5px 14px 5px 9px;
+  border-radius: 9999px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.2s ease;
+}
+
+.wfx-wp-single:active {
+  transform: translateY(1px);
+}
+
+.wfx-wp-single--embossed {
+  color: #14241a;
+  border: 1px solid rgba(20, 36, 26, 0.55);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.18) 100%),
+    linear-gradient(135deg, #fde68a 0%, #d4a746 60%, #b8902f 100%);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.85) inset,
+    0 -1.5px 0 rgba(0, 0, 0, 0.25) inset,
+    0 4px 12px rgba(20, 36, 26, 0.35);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.wfx-wp-single--viewer {
+  color: #0b2436;
+  border: 1px solid rgba(8, 45, 70, 0.6);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.22) 100%),
+    linear-gradient(135deg, #cfe9f8 0%, #5fbfd9 50%, #1f6e95 100%);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 -1.5px 0 rgba(0, 0, 0, 0.3) inset,
+    0 4px 12px rgba(8, 40, 70, 0.35);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.wfx-wp-single--glass {
+  color: #fde68a;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(12, 16, 20, 0.72);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.wfx-wp-val {
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.wfx-wp-sep {
+  width: 1px;
+  height: 14px;
+  background: currentColor;
+  opacity: 0.38;
+}
+
+.wfx-wp-abbr {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.wfx-wp-full {
+  display: none;
+  max-width: 138px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+@media (min-width: 640px) {
+  .wfx-wp-abbr {
+    display: none;
+  }
+  .wfx-wp-full {
+    display: inline;
+  }
+}
+
+.wfx-wp-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  z-index: 65;
+  width: min(390px, calc(100vw - 24px));
+  max-width: 100vw;
+  overflow: hidden;
+  border: 2px solid #d4a746;
+  border-radius: 6px;
+  font-family: ui-monospace, 'Courier New', monospace;
+  color: #fefce8;
+  box-shadow: 0 0 0 1px #000, 0 18px 50px rgba(0, 0, 0, 0.85), inset 0 0 60px rgba(0, 0, 0, 0.3);
+  text-shadow: 1px 1px 0 #000, 2px 2px 0 rgba(0, 0, 0, 0.6);
+}
+
+.wfx-wp-pop--right {
+  right: 0;
+}
+
+.wfx-wp-pop--left {
+  left: 0;
+}
+
+.wfx-wp-tabs {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 2px solid #14241a;
+  text-shadow: none;
+}
+
+.wfx-wp-tab {
+  flex: 1 1 0;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+}
+
+.wfx-wp-tab--close {
+  flex: 0 0 auto;
+  padding: 8px 14px;
+}
+
+.wfx-wp-ribbon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 12px;
+  border-bottom: 1px solid #d4a746;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.wfx-wp-stamp {
+  padding: 3px 12px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.wfx-wp-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-bottom: 2px solid #d4a746;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.wfx-wp-temp {
+  font-size: 44px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.wfx-wp-days {
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.wfx-wp-day {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px dotted rgba(212, 167, 70, 0.25);
+}
+
+.wfx-wp-day-lbl {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.wfx-wp-ctrl {
+  padding: 8px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-shadow: none;
+}
+
+.wfx-wp-ctrl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.wfx-wp-ctrl-btns,
+.wfx-wp-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.wfx-wp-ctrl-btns {
+  margin-top: 0;
+}
+
+.wfx-wp-mini-btn {
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: transparent;
+  padding: 2px 7px;
+  color: inherit;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+
+.wfx-wp-mini-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.wfx-wp-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.wfx-wp-input {
+  min-width: 0;
+  flex: 1;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(0, 0, 0, 0.48);
+  padding: 4px 8px;
+  color: #ffffff;
+  font-size: 12px;
+}
+
+.wfx-wp-submit {
+  border: 0;
+  border-radius: 4px;
+  padding: 5px 10px;
+  font-size: 10.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.wfx-wp-msg {
+  margin: 5px 0 0;
+  font-size: 10.5px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.wfx-wp-msg--warn {
+  color: #fcd34d;
+}
+
+.wfx-wp-msg--err {
+  color: #fca5a5;
+}
+
+.wfx-wp-stripe {
+  height: 4px;
+}
+
+.wfx-wp-scanlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0, rgba(0, 0, 0, 0.18) 1px, transparent 1px, transparent 3px);
+  mix-blend-mode: multiply;
+}

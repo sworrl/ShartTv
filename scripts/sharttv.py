@@ -9,7 +9,8 @@ what isn't already right:
   2. walk you through turning on network adb if it's off, and wait for you to allow it
   3. build the launcher if the sources are newer than the APK (or with --build)
   4. install it only if the TV has a different build
-  5. permissions, location, HOME, and the HOME-redirect accessibility service
+  5. permissions (location, plus read-only Watch Next for Continue watching), HOME, and the
+     HOME-redirect accessibility service
   6. disable Samba TV ACR and the stock launcher's ad/content feeds (reversible: `rollback`)
      and clear any background restriction on launcherx (it breaks the personal-photo screensaver)
   7. keep the Photos screensaver on its factory build (the Play update from 2026-10 can't get
@@ -436,6 +437,17 @@ def configure(adb):
         if re.search(rf"android\.permission\.{p}: granted=true", perms): ok(f"{p} granted")
         else: adb.change(f"pm grant {PKG} android.permission.{p}", f"grant {p}")
 
+    # Continue watching: read the Watch Next rows streaming apps publish. This is the normal
+    # READ_TV_LISTINGS runtime permission (not the privileged EPG permissions), and it is read-only.
+    if re.search(r"android\.permission\.READ_TV_LISTINGS: granted=true", perms):
+        ok("Continue watching can read watch listings")
+    else:
+        out = adb.change(f"pm grant {PKG} android.permission.READ_TV_LISTINGS",
+                         "allow Continue watching (read-only watch listings)")
+        if "not a changeable" in (out or "") or "Unknown permission" in (out or "") or "SecurityException" in (out or ""):
+            warn("this build won't grant READ_TV_LISTINGS from the shell; "
+                 "allow it in Appearance > Watching on the TV")
+
     # HOME: set it even though Sony still routes HOME to launcherx; the a11y service redirects
     if PKG in adb.sh("cmd shortcut get-default-launcher"): ok("Shart TV is the default launcher")
     else: adb.change(f"cmd package set-home-activity {HOME_ACT}", "set Shart TV as the default launcher")
@@ -618,6 +630,10 @@ def rollback(adb, state):
             adb.change(f"cmd appops set {STOCK_HOME} {op} allow", f"restore launcherx {op}")
     state["disabled"], state["launcherx_starved"] = [], False
     save_state(state)
+    perms = adb.sh(f"dumpsys package {PKG}")
+    if "READ_TV_LISTINGS: granted=true" in perms:
+        adb.change(f"pm revoke {PKG} android.permission.READ_TV_LISTINGS",
+                   "revoke the watch-listings permission")
     say("\n  Shart TV itself is left installed. To remove it too:")
     say(f"    adb uninstall {PKG}")
 
@@ -634,6 +650,9 @@ def status(adb, groups):
     home = re.search(r"\{([^}/]+)/", adb.sh("cmd shortcut get-default-launcher"))
     say(f"  default launcher     {home.group(1) if home else 'unknown'}")
     say(f"  a11y service bound   {a11y_bound(adb)}")
+    pkginfo = adb.sh(f"dumpsys package {PKG}")
+    cw = "ready" if "READ_TV_LISTINGS: granted=true" in pkginfo else "no permission"
+    say(f"  continue watching    {cw} (Watch Next rows, read-only)")
     amb = re.findall(r"codePath=(\S+)", adb.sh(f"dumpsys package {AMBIENT}"))
     if amb: say(f"  photos screensaver   {'factory build' if not amb[0].startswith('/data/') else 'Play update (photos may fail)'}")
     cm = stock_clock_mode(adb)

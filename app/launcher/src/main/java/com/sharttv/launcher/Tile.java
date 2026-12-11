@@ -16,6 +16,7 @@ public class Tile {
     public Drawable badge;     // the app's own icon, shown beside the title on art cards
     public String port = "";   // inputs: the TV's own name for the port ("HDMI 3")
     public int portArt;        // inputs: the port's default art (before any device preset)
+    public boolean isNew;      // app installed in the last two weeks and not opened yet
 
     public Tile(Kind kind, String label, Drawable icon, Intent launch, String key) {
         this.kind = kind; this.label = label; this.icon = icon; this.launch = launch; this.key = key;

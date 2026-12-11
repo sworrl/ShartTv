@@ -6,5 +6,8 @@
   <string name="theme_settings">Shart TV — Appearance</string>
   <string name="most_used">Most Used</string>
   <string name="recent">Recent</string>
+  <string name="continue_watching">Continue watching</string>
+  <string name="my_list">My List</string>
+  <string name="watch_access_desc">Reads the watch-next rows apps publish (title, episode, progress, poster) to build Continue watching. Read-only, kept on the TV.</string>
   <string name="home_redirect_desc">Opens Shart TV when the HOME button would open the stock launcher. It also notes which app is on screen (package name only, kept on the TV) for the Recent row. No screen content is read.</string>
 </resources>

@@ -152,10 +152,12 @@ public class WeatherActivity extends Activity {
         card.setBackground(Glass.card(theme.surfaceColor, theme.accentColor, false, dp(20)));
         Glass.clipRound(card, dp(20));
         card.setTag(WeatherView.OCCLUDE);
+        LinearLayout cv = new LinearLayout(this);
+        cv.setOrientation(LinearLayout.VERTICAL);
+        cv.setPadding(dp(20), dp(10), dp(20), dp(9));
         LinearLayout cc = new LinearLayout(this);
         cc.setOrientation(LinearLayout.HORIZONTAL);
         cc.setGravity(Gravity.CENTER_VERTICAL);
-        cc.setPadding(dp(20), dp(10), dp(20), dp(10));
         bigTemp = new TextView(this);
         bigTemp.setTypeface(Fonts.display, Typeface.BOLD);
         bigTemp.setTextColor(theme.textColor);
@@ -169,36 +171,57 @@ public class WeatherActivity extends Activity {
         bigCond.setTypeface(Fonts.display);
         bigCond.setTextColor(theme.accentColor);
         bigCond.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        bigCond.setSingleLine(true); bigCond.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        bigCond.setMaxLines(1);
+        bigCond.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        bigCond.setAutoSizeTextTypeUniformWithConfiguration(12, 20, 1, TypedValue.COMPLEX_UNIT_SP);
         bigHilo = new TextView(this);
         bigHilo.setTypeface(Fonts.body);
         bigHilo.setTextColor(theme.textColor);
         bigHilo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        bigHilo.setMaxLines(1);
+        bigHilo.setEllipsize(android.text.TextUtils.TruncateAt.END);
         bigPlace = new TextView(this);
         bigPlace.setTypeface(Fonts.body);
         bigPlace.setTextColor(theme.textDimColor);
         bigPlace.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         bigPlace.setMaxLines(2); bigPlace.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        bigPlace.setAutoSizeTextTypeUniformWithConfiguration(10, 12, 1, TypedValue.COMPLEX_UNIT_SP);
         curc.addView(bigCond); curc.addView(bigHilo); curc.addView(bigPlace);
         cc.addView(curc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        // right edge of the card: moon + today's rain/daylight
+        cv.addView(cc);
+
+        // below the temperature row: moon + today's rain/daylight across the full card width,
+        // so the condition keeps the width it needs instead of being squeezed into a narrow column
         LinearLayout side = new LinearLayout(this);
-        side.setOrientation(LinearLayout.VERTICAL);
-        side.setGravity(Gravity.END);
+        side.setOrientation(LinearLayout.HORIZONTAL);
+        side.setGravity(Gravity.CENTER_VERTICAL);
         moonLine = new TextView(this);
         moonLine.setTypeface(Fonts.body, Typeface.BOLD);
         moonLine.setTextColor(theme.textColor);
         moonLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        moonLine.setGravity(Gravity.END);
+        moonLine.setMaxLines(1);
+        moonLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        moonLine.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP);
         todayLine = new TextView(this);
         todayLine.setTypeface(Fonts.body);
         todayLine.setTextColor(theme.textDimColor);
         todayLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         todayLine.setGravity(Gravity.END);
-        todayLine.setLineSpacing(0, 1.1f);
-        side.addView(moonLine); side.addView(todayLine);
-        cc.addView(side);
-        card.addView(cc, new FrameLayout.LayoutParams(
+        todayLine.setLineSpacing(0, 1.05f);
+        todayLine.setMaxLines(2);
+        todayLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        todayLine.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+        side.addView(moonLine, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams tdlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tdlp.setMarginStart(dp(10));
+        side.addView(todayLine, tdlp);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = dp(4);
+        cv.addView(side, slp);
+
+        card.addView(cv, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         left.addView(card, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -236,6 +259,7 @@ public class WeatherActivity extends Activity {
                 lab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
                 lab.setLetterSpacing(0.05f);
                 lab.setSingleLine(true);
+                lab.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 lab.setText(key.toUpperCase(Locale.getDefault()));
                 cell.addView(val, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22)));
                 cell.addView(lab);
@@ -405,6 +429,9 @@ public class WeatherActivity extends Activity {
             day.setTextColor(theme.textColor);
             day.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             day.setText(curWx.fcDay[i].toUpperCase(Locale.getDefault()));
+            day.setMaxLines(1);
+            day.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            day.setAutoSizeTextTypeUniformWithConfiguration(10, 12, 1, TypedValue.COMPLEX_UNIT_SP);
             info.addView(day);
             android.text.SpannableStringBuilder hl = new android.text.SpannableStringBuilder();
             if (!Double.isNaN(curWx.fcMax[i])) span(hl, f(curWx.fcMax[i]) + "°", Semantic.temp(f(curWx.fcMax[i])));
@@ -414,6 +441,9 @@ public class WeatherActivity extends Activity {
             hlv.setTypeface(Fonts.body, Typeface.BOLD);
             hlv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             hlv.setText(hl);
+            hlv.setMaxLines(1);
+            hlv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            hlv.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, TypedValue.COMPLEX_UNIT_SP);
             info.addView(hlv);
             // range bar: where this day's low..high sits within the week
             RangeBar bar = new RangeBar(this, wlo, whi, curWx.fcMin[i], curWx.fcMax[i]);
@@ -428,7 +458,9 @@ public class WeatherActivity extends Activity {
             TextView exv = new TextView(this);
             exv.setTypeface(Fonts.body);
             exv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            exv.setSingleLine(true);
+            exv.setMaxLines(1);
+            exv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            exv.setAutoSizeTextTypeUniformWithConfiguration(8, 11, 1, TypedValue.COMPLEX_UNIT_SP);
             exv.setText(ex);
             info.addView(exv);
             cell.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));

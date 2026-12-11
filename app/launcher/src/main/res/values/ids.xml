@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Views the Weather-FX overlay exposes to the web runtime as surface colliders. -->
+    <item name="tag_wfx_surface" type="id" />
+    <item name="tag_wfx_key" type="id" />
+</resources>

@@ -28,6 +28,7 @@ import java.util.Map;
 public class HomeRedirectService extends AccessibilityService {
 
     private static final String STOCK = "com.google.android.apps.tv.launcherx";
+    private static final String STOCK_HOME = "com.google.android.apps.tv.launcherx.home.HomeActivity";
     private long lastRedirect = 0;
     private final Map<String, Boolean> launchable = new HashMap<>();
     private HourChime chime;
@@ -66,11 +67,22 @@ public class HomeRedirectService extends AccessibilityService {
         previewReceiver = new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, Intent i) {
                 if ("com.sharttv.launcher.STOCK_CLOCK".equals(i.getAction())) { setResultData("mode=" + StockClock.mode(c)); return; }
+                if ("com.sharttv.launcher.DUMP_WATCH".equals(i.getAction())) {
+                    StringBuilder sb = new StringBuilder();
+                    for (Playback p : WatchNext.read(c)) {
+                        sb.append(p.pkg).append('\t').append(p.title).append('\t')
+                          .append(p.intentUri == null ? "" : p.intentUri).append('\t')
+                          .append(p.positionMs).append('/').append(p.durationMs).append('\n');
+                    }
+                    setResultData(sb.toString());
+                    return;
+                }
                 if (chime != null) chime.preview(i.getStringExtra("style"));   // --es style nixie
             }
         };
         android.content.IntentFilter f = new android.content.IntentFilter("com.sharttv.launcher.PREVIEW_CHIME");
         f.addAction("com.sharttv.launcher.STOCK_CLOCK");
+        f.addAction("com.sharttv.launcher.DUMP_WATCH");
         registerReceiver(previewReceiver, f, android.Manifest.permission.DUMP, null, RECEIVER_EXPORTED);
     }
 
@@ -89,8 +101,10 @@ public class HomeRedirectService extends AccessibilityService {
         String pkg = cs.toString();
         if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             // launcherx drawing while we're not in front = HOME was pressed (the state-changed event
-            // can lag ~1.5 s behind, e.g. when HOME from the phone app also ends the screensaver)
-            if (STOCK.equals(pkg) && !LauncherActivity.inFront) redirect();
+            // can lag ~1.5 s behind, e.g. when HOME from the phone app also ends the screensaver).
+            // Only the stock HOME activity counts: its power menu, profile lock and dashboard are
+            // separate launcherx windows, and redirecting those made the TV impossible to power off.
+            if (STOCK.equals(pkg) && !LauncherActivity.inFront && isStockHome(e)) redirect();
             return;
         }
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
@@ -106,10 +120,23 @@ public class HomeRedirectService extends AccessibilityService {
             }
             return;
         }
-        redirect();
+        if (isStockHome(e)) redirect();
+    }
+
+    /** The stock HOME activity, not one of launcherx's dialogs (power menu, profile lock, dashboard). */
+    private boolean isStockHome(AccessibilityEvent e) {
+        CharSequence cls = e.getClassName();
+        return cls != null && STOCK_HOME.equals(cls.toString());
+    }
+
+    /** Never pull the launcher forward while the screen is going off: that aborted power-off. */
+    private boolean screenOn() {
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        return pm == null || pm.isInteractive();
     }
 
     private void redirect() {
+        if (!screenOn()) return;
         long now = SystemClock.uptimeMillis();
         if (now - lastRedirect < 800) return;   // debounce launcherx's own transition churn
         lastRedirect = now;

@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Shader;
 import android.view.View;
 import android.view.ViewGroup;
@@ -47,6 +48,11 @@ public class WeatherView extends View {
     private float flashAlpha = 0f;     // lightning
     private long lastFlash = 0;
     private float frost = 0f;          // 0..1 frost growth
+    private boolean backdropOnly;      // Weather-FX draws the particles; this keeps only sky/veils
+    private int mode;                  // 0 = weather sky, 1 = aurora, 2 = starfield
+    private final float[][] bgStars = new float[180][3];   // x, y, twinkle phase
+    private final Path ribbon = new Path();
+    private float mx, my, mvx, mvy, ml;                     // shooting star
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -65,6 +71,22 @@ public class WeatherView extends View {
     }
     public void setTint(int t) { this.tint = t; }
 
+    /** Keep the sky/sun/clouds but hand precipitation, frost and lightning to Weather-FX. */
+    public void setBackdropOnly(boolean b) {
+        if (backdropOnly == b) return;
+        backdropOnly = b;
+        reseed();
+    }
+
+    /** 0 = the live weather sky, 1 = animated aurora, 2 = deep starfield. */
+    public void setBackdropMode(int m) {
+        int next = Math.max(0, Math.min(2, m));
+        if (next == mode) return;
+        mode = next;
+        reseed();
+        invalidate();
+    }
+
     public void startAnim() { if (running) return; running = true; post(tick); }
     public void stopAnim() { running = false; removeCallbacks(tick); }
 
@@ -72,9 +94,19 @@ public class WeatherView extends View {
         super.onVisibilityChanged(v, vis);
         if (vis == VISIBLE) startAnim(); else stopAnim();
     }
+    @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+        super.onSizeChanged(w, h, ow, oh);
+        if (mode != 0) seedBgStars(w, h); else reseed();
+    }
     @Override protected void onDetachedFromWindow() { stopAnim(); super.onDetachedFromWindow(); }
 
     private void reseed() {
+        if (mode != 0) {
+            nDrops = 0; nFlakes = 0; nStars = 0;
+            frost = 0f; flood = 0f; flashAlpha = 0f;
+            seedBgStars(getWidth() > 0 ? getWidth() : 1920, getHeight() > 0 ? getHeight() : 1080);
+            return;
+        }
         float in = wx == null ? 0f : wx.intensity;
         String cat = wx == null ? "clear" : wx.category;
         boolean rainy = cat.equals("drizzle") || cat.equals("rain") || cat.equals("heavy_rain") || cat.equals("storm");
@@ -101,16 +133,20 @@ public class WeatherView extends View {
         }
         frost = (wx != null && wx.isFreezing()) ? 1f : 0f;
         flood = 0f;
+        if (backdropOnly) { nDrops = 0; nFlakes = 0; frost = 0f; flood = 0f; flashAlpha = 0f; }
     }
 
     private void advance() {
         int w = getWidth(), h = getHeight();
         if (w == 0 || h == 0) return;
+        if (mode != 0) {
+            advanceBackdrop();
+            return;
+        }
         String cat = wx == null ? "clear" : wx.category;
         float in = wx == null ? 0f : wx.intensity;
 
-        for (int i = 0; i < nDrops; i++) {
-            drops[i][1] += drops[i][2];
+        for (int i = 0; i < nDrops; i++) {            drops[i][1] += drops[i][2];
             drops[i][0] += wind * drops[i][2] * 0.5f;
             if (drops[i][1] > h) { drops[i][1] = -drops[i][3]; drops[i][0] = rnd.nextInt(w); }
         }
@@ -120,14 +156,16 @@ public class WeatherView extends View {
             if (flakes[i][1] > h) { flakes[i][1] = -5; flakes[i][0] = rnd.nextInt(w); }
         }
         // flooding accumulation for heavy rain / storm
-        float targetFlood = (cat.equals("heavy_rain") || cat.equals("storm")) ? 0.10f + in * 0.12f : 0f;
-        flood += (targetFlood - flood) * 0.02f;
-        // lightning for storm
-        if (cat.equals("storm")) {
-            long now = System.currentTimeMillis();
-            if (flashAlpha <= 0 && now - lastFlash > 4000 && rnd.nextInt(30) == 0) { flashAlpha = 0.6f; lastFlash = now; }
+        if (!backdropOnly) {
+            float targetFlood = (cat.equals("heavy_rain") || cat.equals("storm")) ? 0.10f + in * 0.12f : 0f;
+            flood += (targetFlood - flood) * 0.02f;
+            // lightning for storm
+            if (cat.equals("storm")) {
+                long now = System.currentTimeMillis();
+                if (flashAlpha <= 0 && now - lastFlash > 4000 && rnd.nextInt(30) == 0) { flashAlpha = 0.6f; lastFlash = now; }
+            }
+            if (flashAlpha > 0) flashAlpha -= 0.06f;
         }
-        if (flashAlpha > 0) flashAlpha -= 0.06f;
         // twinkle
         for (int i = 0; i < nStars; i++) { stars[i][2] += (rnd.nextFloat() - 0.5f) * 0.1f; if (stars[i][2] < 0) stars[i][2] = 0; if (stars[i][2] > 1) stars[i][2] = 1; }
     }
@@ -163,6 +201,8 @@ public class WeatherView extends View {
 
     @Override protected void onDraw(Canvas cv) {
         int w = getWidth(), h = getHeight();
+        if (mode == 1) { drawAurora(cv, w, h); return; }
+        if (mode == 2) { drawStarfield(cv, w, h); return; }
         // 1) time-of-day sky gradient
         p.setShader(new LinearGradient(0, 0, 0, h, shade(tint, 1.15f), shade(tint, 0.7f), Shader.TileMode.CLAMP));
         p.setStyle(Paint.Style.FILL);
@@ -270,6 +310,119 @@ public class WeatherView extends View {
                 Color.argb(0, 0, 0, 0), Color.argb(120, 0, 0, 0), Shader.TileMode.CLAMP));
         cv.drawRect(0, 0, w, h, p);
         p.setShader(null);
+    }
+
+    // ---------------------------------------------------------------- backdrop modes
+
+    private void seedBgStars(int w, int h) {
+        if (w <= 0 || h <= 0) return;
+        for (int i = 0; i < bgStars.length; i++) {
+            bgStars[i][0] = rnd.nextFloat() * w;
+            bgStars[i][1] = rnd.nextFloat() * h * 0.92f;
+            bgStars[i][2] = rnd.nextFloat() * (float) (Math.PI * 2);
+        }
+        ml = 0;
+    }
+
+    private void advanceBackdrop() {
+        if (ml > 0) {
+            ml -= 0.014f;
+            mx += mvx;
+            my += mvy;
+        } else if (rnd.nextInt(220) == 0) {
+            int w = getWidth(), h = getHeight();
+            ml = 1f;
+            mx = w * (0.15f + rnd.nextFloat() * 0.7f);
+            my = h * (0.06f + rnd.nextFloat() * 0.22f);
+            mvx = -(w * 0.004f + rnd.nextFloat() * w * 0.003f);
+            mvy = h * 0.0022f + rnd.nextFloat() * h * 0.0015f;
+        }
+    }
+
+    private void drawBgStars(Canvas cv, int w, int h, long t) {
+        for (int i = 0; i < bgStars.length; i++) {
+            float tw = 0.5f + 0.5f * (float) Math.sin(t * 0.0012 + bgStars[i][2]);
+            p.setColor(Color.argb(40 + (int) (150 * tw), 220, 230, 255));
+            cv.drawCircle(bgStars[i][0], bgStars[i][1], 0.7f + (i % 3) * 0.55f, p);
+        }
+    }
+
+    private void drawShootingStar(Canvas cv) {
+        if (ml <= 0) return;
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeWidth(2.4f);
+        p.setColor(Color.argb((int) (220 * Math.min(1f, ml * 1.6f)), 255, 250, 235));
+        cv.drawLine(mx, my, mx - mvx * 5f, my - mvy * 5f, p);
+        p.setStyle(Paint.Style.FILL);
+        p.setStrokeCap(Paint.Cap.BUTT);
+    }
+
+    private void drawVignette(Canvas cv, int w, int h) {
+        p.setShader(new android.graphics.RadialGradient(w / 2f, h / 2f, Math.max(w, h) * 0.8f,
+                Color.argb(0, 0, 0, 0), Color.argb(130, 0, 0, 0), Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, w, h, p);
+        p.setShader(null);
+    }
+
+    /** Slow, wide ribbons of light over a polar night, plus a starfield and shooting stars. */
+    private void drawAurora(Canvas cv, int w, int h) {
+        long t = System.currentTimeMillis();
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new LinearGradient(0, 0, 0, h, Color.rgb(2, 6, 18), Color.rgb(5, 16, 28),
+                Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, w, h, p);
+        p.setShader(null);
+        p.setShader(new LinearGradient(0, h * 0.5f, 0, h * 0.95f,
+                Color.argb(0, 40, 180, 160), Color.argb(46, 20, 130, 150), Shader.TileMode.CLAMP));
+        cv.drawRect(0, h * 0.5f, w, h * 0.95f, p);
+        p.setShader(null);
+
+        drawBgStars(cv, w, h, t);
+
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        for (int b = 0; b < 4; b++) {
+            float base = h * (0.24f + b * 0.08f);
+            ribbon.reset();
+            ribbon.moveTo(-40, base);
+            for (float x = -40; x <= w + 40; x += 24) {
+                float y = base
+                        + (float) Math.sin(x * 0.0045 + t * 0.00023 + b * 1.35) * h * 0.045f
+                        + (float) Math.sin(x * 0.012 - t * 0.00037 + b * 0.7) * h * 0.012f;
+                ribbon.lineTo(x, y);
+            }
+            for (int pass = 0; pass < 3; pass++) {
+                p.setStrokeWidth(h * (0.034f - pass * 0.009f));
+                int a = (int) ((pass == 2 ? 55 : 20) * (1f - b * 0.13f));
+                p.setColor(Color.argb(a, 30 + b * 45, 215 - pass * 40, 150 + b * 22));
+                cv.drawPath(ribbon, p);
+            }
+        }
+        p.setStyle(Paint.Style.FILL);
+        drawShootingStar(cv);
+        drawVignette(cv, w, h);
+    }
+
+    /** Deep space: two nebula lobes, a dense twinkling field, and shooting stars. */
+    private void drawStarfield(Canvas cv, int w, int h) {
+        long t = System.currentTimeMillis();
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new LinearGradient(0, 0, 0, h, Color.rgb(2, 3, 10), Color.rgb(6, 4, 18),
+                Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, w, h, p);
+        p.setShader(null);
+        p.setShader(new android.graphics.RadialGradient(w * 0.24f, h * 0.28f, Math.max(w, h) * 0.55f,
+                Color.argb(60, 120, 40, 180), Color.argb(0, 0, 0, 0), Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, w, h, p);
+        p.setShader(null);
+        p.setShader(new android.graphics.RadialGradient(w * 0.8f, h * 0.64f, Math.max(w, h) * 0.45f,
+                Color.argb(46, 20, 110, 200), Color.argb(0, 0, 0, 0), Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, w, h, p);
+        p.setShader(null);
+        drawBgStars(cv, w, h, t);
+        drawShootingStar(cv);
+        drawVignette(cv, w, h);
     }
 
     private static int shade(int c, float f) {

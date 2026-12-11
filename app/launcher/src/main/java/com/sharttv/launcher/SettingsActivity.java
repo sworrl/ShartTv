@@ -51,13 +51,15 @@ public class SettingsActivity extends Activity {
             Color.parseColor("#1A1026"), Color.parseColor("#04140E")
     };
 
-    private static final String[] SECTIONS = {"Colors", "Home layout", "Hour clock", "Weather", "Inputs", "Learning"};
+    private static final String[] SECTIONS = {"Colors", "Home layout", "Hour clock", "Weather", "Inputs", "Watching", "Learning"};
     private static final String[] BLURBS = {
             "Accent and background", "Tiles, rows and motion", "The top-of-the-hour chime",
-            "Sky backdrop and location", "Name what's plugged in", "What the home learns"};
+            "Sky backdrop and location", "Name what's plugged in", "Resume, My List, new apps",
+            "What the home learns"};
     private static final int[] ART = {
             R.drawable.art_set_colors, R.drawable.art_set_layout, R.drawable.art_set_clock,
-            R.drawable.art_set_weather, R.drawable.art_input, R.drawable.art_set_learning};
+            R.drawable.art_set_weather, R.drawable.art_input, R.drawable.art_app_livetv,
+            R.drawable.art_set_learning};
 
     private int dp(float v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
@@ -129,6 +131,8 @@ public class SettingsActivity extends Activity {
         paneTitle.setTextColor(t.accentColor);
         paneTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         paneTitle.setLetterSpacing(0.12f);
+        paneTitle.setMaxLines(1);
+        paneTitle.setEllipsize(TextUtils.TruncateAt.END);
         pcol.addView(paneTitle);
         View rule = new View(this);
         rule.setBackground(Glass.divider(t.accentColor));
@@ -157,6 +161,12 @@ public class SettingsActivity extends Activity {
         h.removeCallbacks(skyTick);
         h.post(skyTick);
         if (pane != null && section == 4) rebuildPane();   // back from naming an input
+        if (pane != null && section == 5) rebuildPane();   // back from app info / the permission dialog
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (code == 3) rebuildPane();
     }
 
     @Override protected void onPause() {
@@ -252,7 +262,8 @@ public class SettingsActivity extends Activity {
             case 2: buildClock(); break;
             case 3: buildWeather(); break;
             case 4: buildInputs(); break;
-            case 5: buildLearning(); break;
+            case 5: buildWatching(); break;
+            case 6: buildLearning(); break;
         }
         if (key != null) {
             View again = pane.findViewWithTag(key);
@@ -357,6 +368,8 @@ public class SettingsActivity extends Activity {
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         tv.setPadding(0, dp(4), 0, 0);
         tv.setGravity(Gravity.CENTER);
+        tv.setMaxLines(1);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
         c.addView(tv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lp.setMargins(0, 0, dp(10), dp(10));
@@ -371,8 +384,52 @@ public class SettingsActivity extends Activity {
     }
 
     private void buildWeather() {
+        label("Backdrop");
+        choice("bg", new String[]{"Weather", "Aurora", "Starfield"}, Math.max(0, Math.min(2, t.backdrop)), k -> {
+            t.backdrop = k;
+            if (k > 0) t.weather = true;   // a backdrop needs the sky layer
+            commit();
+        });
+        note("Weather follows the live sky and time of day; Aurora and Starfield are animated "
+                + "scenery with drifting light, twinkling stars and shooting stars.");
         label("Live sky behind the home");
         choice("sky", new String[]{"On", "Off"}, t.weather ? 0 : 1, k -> { t.weather = k == 0; commit(); });
+        label("Weather effects");
+        choice("fx", new String[]{"Weather-FX (web)", "Built-in"}, t.weatherFx ? 0 : 1, k -> {
+            t.weatherFx = k == 0;
+            if (t.weatherFx) t.weather = true;   // the native sky stays behind the overlay
+            commit();
+        });
+        if (t.weatherFx) {
+            label("Weather-FX runtime");
+            note("Installed: " + WeatherFxUpdater.installedVersion(this)
+                    + " · Weather-FX by Falcon Technix (AGPL-3.0)");
+            label("Weather-FX sky");
+            choice("fxsky", new String[]{"On", "Off"}, t.weatherFxSky ? 0 : 1, k -> {
+                t.weatherFxSky = k == 0;
+                commit();
+            });
+            note("The full WebGL sky (clouds, sun/moon, storm light) behind the cards. "
+                    + "Off uses the built-in sky; it is also the automatic fallback.");
+            label("Auto-update from GitHub");
+            choice("fxupd", new String[]{"On", "Off"}, t.weatherFxAutoUpdate ? 0 : 1, k -> {
+                t.weatherFxAutoUpdate = k == 0;
+                commit();
+            });
+            choice("fxnow", new String[]{"Check now"}, 0, k -> {
+                android.widget.Toast.makeText(this, "Checking GitHub for a new runtime…",
+                        android.widget.Toast.LENGTH_SHORT).show();
+                WeatherFxUpdater.checkNow(this, (updated, version, error) -> {
+                    String msg = error != null ? "Update failed: " + error
+                            : updated ? "Weather-FX " + version + " installed"
+                            : "Weather-FX " + version + " is current";
+                    android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show();
+                    rebuildPane();
+                });
+            });
+            note("The overlay draws rain, snow, frost, lightning and holiday effects over the real "
+                    + "card ledges. If WebView or the runtime fails, the built-in effects come back.");
+        }
         label("Forecast strip on the home");
         choice("fc", new String[]{"On", "Off"}, t.showForecast ? 0 : 1, k -> { t.showForecast = k == 0; commit(); });
         label("Location");
@@ -435,8 +492,9 @@ public class SettingsActivity extends Activity {
         nm.setText(in.label);
         nm.setTextColor(0xFFF4ECDC);
         nm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        nm.setSingleLine(true);
+        nm.setMaxLines(1);
         nm.setEllipsize(TextUtils.TruncateAt.END);
+        nm.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_SP);
         TextView pt = new TextView(this);
         pt.setTypeface(Fonts.body, Typeface.BOLD);
         pt.setText(in.port.toUpperCase(java.util.Locale.US));
@@ -444,6 +502,7 @@ public class SettingsActivity extends Activity {
         pt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
         pt.setLetterSpacing(0.12f);
         pt.setSingleLine(true);
+        pt.setEllipsize(TextUtils.TruncateAt.END);
         cap.addView(nm);
         if (!in.port.startsWith(in.label)) cap.addView(pt);   // only when it's been renamed
         c.addView(cap, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -460,6 +519,81 @@ public class SettingsActivity extends Activity {
         lp.setMargins(0, dp(6), dp(12), dp(6));
         c.setLayoutParams(lp);
         return c;
+    }
+
+    private void buildWatching() {
+        boolean allowed = WatchNext.granted(this);
+        WatchStore ws = new WatchStore(this);
+        label("Continue watching");
+        note(allowed
+                ? "On. It reads the watch-next rows your apps publish, so it knows the show, the episode "
+                  + "and how far in you are, and resumes in the app itself."
+                : "Needs one normal permission to read the rows apps publish. The deploy script grants "
+                  + "it, or allow it here.");
+        choice("cw", new String[]{"On", "Off"}, t.continueWatching ? 0 : 1,
+                k -> { t.continueWatching = k == 0; commit(); });
+        if (!allowed) {
+            View allow = pill("allow_watch", "Allow watch listings", true);
+            allow.setOnClickListener(v -> CardFx.click(v, dp(18), t.accentColor,
+                    () -> requestPermissions(new String[]{WatchNext.PERMISSION}, 3)));
+            pane.addView(allow);
+        } else {
+            int n = WatchNext.read(this).size();
+            String err = WatchNext.lastError;
+            note(n == 0
+                    ? "No app on this TV publishes a resume row yet"
+                      + (err.isEmpty() ? "" : " (" + err + ")")
+                      + ". Apps that do (Prime Video, Max, Crunchyroll, Jellyfin, Netflix on some "
+                      + "builds) fill this in as you watch."
+                    : n + (n == 1 ? " title ready to resume." : " titles ready to resume."));
+            if (n > 0) {
+                View clear = pill("clear_continue", "Clear Continue watching", false);
+                clear.setOnClickListener(v -> CardFx.click(v, dp(18), t.accentColor, () -> {
+                    for (Playback p : WatchNext.read(this)) ws.hide(p.id);
+                    rebuildPane();
+                }));
+                pane.addView(clear);
+            }
+            if (ws.hiddenCount() > 0) {
+                View again = pill("unhide_watch", "Show removed rows (" + ws.hiddenCount() + ")", false);
+                again.setOnClickListener(v -> CardFx.click(v, dp(18), t.accentColor, () -> {
+                    ws.clearHidden();
+                    rebuildPane();
+                }));
+                pane.addView(again);
+            }
+        }
+
+        label("My List");
+        choice("mylist", new String[]{"On", "Off"}, t.myList ? 0 : 1,
+                k -> { t.myList = k == 0; commit(); });
+        if (ws.listCount() > 0) {
+            View clearList = pill("clear_list", "Clear My List (" + ws.listCount() + ")", false);
+            clearList.setOnClickListener(v -> CardFx.click(v, dp(18), t.accentColor, () -> {
+                new WatchStore(this).clearList();
+                rebuildPane();
+            }));
+            pane.addView(clearList);
+        }
+
+        label("Recently installed apps");
+        choice("newbadge", new String[]{"Show NEW", "Hide"}, t.newBadges ? 0 : 1,
+                k -> { t.newBadges = k == 0; commit(); });
+
+        HomePrefs hp = new HomePrefs(this);
+        if (hp.hiddenCount() > 0) {
+            label("Hidden apps");
+            View show = pill("unhide", "Show all (" + hp.hiddenCount() + " hidden)", false);
+            show.setOnClickListener(v -> CardFx.click(v, dp(18), t.accentColor, () -> {
+                new HomePrefs(this).unhideAll();
+                rebuildPane();
+            }));
+            pane.addView(show);
+        }
+
+        note("Progress and posters come from the apps themselves and stay on the TV. Hiding a row "
+                + "doesn't change the app's own progress. Long-press a card on the home for Resume, "
+                + "Save to My List, Move, Hide and App info.");
     }
 
     private void buildLearning() {
@@ -515,6 +649,10 @@ public class SettingsActivity extends Activity {
         p.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         p.setLetterSpacing(0.04f);
         p.setGravity(Gravity.CENTER);
+        p.setMaxLines(1);
+        p.setEllipsize(TextUtils.TruncateAt.END);
+        p.setMaxWidth(dp(190));
+        p.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, TypedValue.COMPLEX_UNIT_SP);
         p.setPadding(dp(18), dp(8), dp(18), dp(8));
         p.setFocusable(true);
         p.setTag(tag);
