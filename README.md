@@ -149,6 +149,17 @@ row, and the hour chime. It ignores the contents of other apps.
   before the next screen opens.
 - **Live sky.** Home, Weather, Appearance and Profiles all sit over the same animated sky. The
   sun and moon pass behind the glass cards, never over text.
+- **Backdrops.** Appearance > Weather > Backdrop switches the home between the live **Weather** sky,
+  an animated **Aurora** (drifting ribbons of light, twinkling stars) and a deep **Starfield**
+  (nebula lobes, a dense star field, shooting stars). Everything is drawn natively at ~20 fps.
+- **Weather-FX.** The full [sworrl/weather-fx](https://github.com/sworrl/weather-fx) runtime (AGPL-3.0,
+  by Falcon Technix) is embedded in a transparent WebView over the home. It provides the physical
+  particle layer, holiday motifs, and snow/rain that accumulates on the real card ledges; the
+  launcher measures each visible card and feeds its exact rects to the engine as colliders. Holiday
+  art is clipped behind the cards while ledge frost/snow stays on top. The runtime is bundled for
+  offline use and auto-updates from the project's GitHub releases (manifest + SHA-256 verified);
+  built-in effects are the fallback if WebView/runtime fails. Appearance > Weather toggles it and
+  shows the installed version. The compact bottom-right credit is the attribution.
 - **Profiles.** Up to six household profiles from the avatar in the top-right corner. Each has its
   own theme, recents and learned usage. They live inside the launcher: switching real Android
   users needs system privileges this build doesn't give apps.
@@ -214,5 +225,8 @@ The launcher is plain Java with no native code, so one APK runs on any ABI.
 - The bootloader is locked and there's no OEM-unlock option, so there's no root, custom kernel or
   system-level change. Everything here is an app or a setting applied over adb.
 - The one-frame flash of the stock launcher on HOME stays (see above).
+- Weather-FX's optional WebGL sky (`mode=sky`) renders black on this TV's WebView (Chrome 81), so the
+  native sky/backdrops are the default; the path stays available as an experiment with automatic
+  fallback. The Weather-FX layer itself is a second WebView and costs extra memory/GPU when enabled.
 - Disabled packages survive reboots. The launcherx background-data restriction also persists.
   Run `scripts/sharttv.py` after any firmware update in case one re-enables something.

@@ -27,3 +27,11 @@ side must not read.
 - disabled-user (user 0): tv.samba.ssm, tv.samba.ssm.ui, com.sony.dtv.promos,
   com.sony.dtv.sonyselect, com.sonyericsson.idd.agent, com.sony.dtv.demosupport,
   com.google.android.feedback.
+
+## 2026-12-11 — implemented launcher (supersedes the "not started" note)
+
+- `app/launcher` is built and deployed: single vertical home (hero/forecast/Continue watching/Recent/My List/Inputs/Apps), local search, long-press menus, profiles, named HDMI/VIDEO inputs with the 51-card picker, NEW badges, 24-hour accent, hour chime, native radar, and the Open-Meteo/ECMWF weather engine.
+- **Weather-FX**: the `sworrl/weather-fx` runtime is embedded as a transparent WebView layer (`WeatherFxOverlay`), with the launcher's visible card rects pushed as colliders; the air canvas is clipped at the cards so holiday art stays behind them and the surface canvas keeps ledge snow/frost. Runtime assets are bundled and auto-updated from GitHub releases (manifest + SHA-256, `WeatherFxUpdater`). Built-in effects are the fallback. Optional `WeatherFxSkyView` (WebGL sky) is experimental and renders black on this TV's WebView, so it is off by default.
+- **Backdrops**: Appearance > Weather > Backdrop selects Weather / Aurora / Starfield (native ~20 fps procedural animations: aurora ribbons, starfield/nebula, shooting stars).
+- **Power-off fix**: `HomeRedirectService` now redirects only for launcherx `home.HomeActivity` (not its power menu/dialogs) and never while the screen is going off; this fixed the TV refusing to power off during playback.
+- **Attribution**: compact bottom-right "Weather-FX by Falcon Technix" credit; the package's full-width AGPL pill is suppressed by the licensor's own integration (see the weather-fx repo `AGENTS.md`).
