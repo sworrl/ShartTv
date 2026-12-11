@@ -24,7 +24,7 @@ public class Profiles {
     public static class Profile {
         public final String id; public final String name; public final int color;
         Profile(String id, String name, int color) { this.id = id; this.name = name; this.color = color; }
-        public String initial() { return name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(); }
+        public String initial() { return name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(java.util.Locale.getDefault()); }
     }
 
     private static SharedPreferences sp(Context c) {

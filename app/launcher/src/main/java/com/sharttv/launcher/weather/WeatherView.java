@@ -53,6 +53,8 @@ public class WeatherView extends View {
     private final float[][] bgStars = new float[180][3];   // x, y, twinkle phase
     private final Path ribbon = new Path();
     private float mx, my, mvx, mvy, ml;                     // shooting star
+    private int bgW, bgH;
+    private Shader auroraSkyShader, auroraGlowShader, starSkyShader, starNebulaA, starNebulaB, backdropVignette;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -359,22 +361,39 @@ public class WeatherView extends View {
     }
 
     private void drawVignette(Canvas cv, int w, int h) {
-        p.setShader(new android.graphics.RadialGradient(w / 2f, h / 2f, Math.max(w, h) * 0.8f,
-                Color.argb(0, 0, 0, 0), Color.argb(130, 0, 0, 0), Shader.TileMode.CLAMP));
+        ensureBackdropShaders(w, h);
+        p.setShader(backdropVignette);
         cv.drawRect(0, 0, w, h, p);
         p.setShader(null);
+    }
+
+    /** Shaders are sized to the view; rebuild only when the panel size changes. */
+    private void ensureBackdropShaders(int w, int h) {
+        if (auroraSkyShader != null && w == bgW && h == bgH) return;
+        bgW = w; bgH = h;
+        float max = Math.max(w, h);
+        auroraSkyShader = new LinearGradient(0, 0, 0, h, Color.rgb(2, 6, 18), Color.rgb(5, 16, 28),
+                Shader.TileMode.CLAMP);
+        auroraGlowShader = new LinearGradient(0, h * 0.5f, 0, h * 0.95f,
+                Color.argb(0, 40, 180, 160), Color.argb(46, 20, 130, 150), Shader.TileMode.CLAMP);
+        starSkyShader = new LinearGradient(0, 0, 0, h, Color.rgb(2, 3, 10), Color.rgb(6, 4, 18),
+                Shader.TileMode.CLAMP);
+        starNebulaA = new android.graphics.RadialGradient(w * 0.24f, h * 0.28f, max * 0.55f,
+                Color.argb(60, 120, 40, 180), Color.argb(0, 0, 0, 0), Shader.TileMode.CLAMP);
+        starNebulaB = new android.graphics.RadialGradient(w * 0.8f, h * 0.64f, max * 0.45f,
+                Color.argb(46, 20, 110, 200), Color.argb(0, 0, 0, 0), Shader.TileMode.CLAMP);
+        backdropVignette = new android.graphics.RadialGradient(w / 2f, h / 2f, max * 0.8f,
+                Color.argb(0, 0, 0, 0), Color.argb(130, 0, 0, 0), Shader.TileMode.CLAMP);
     }
 
     /** Slow, wide ribbons of light over a polar night, plus a starfield and shooting stars. */
     private void drawAurora(Canvas cv, int w, int h) {
         long t = System.currentTimeMillis();
+        ensureBackdropShaders(w, h);
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new LinearGradient(0, 0, 0, h, Color.rgb(2, 6, 18), Color.rgb(5, 16, 28),
-                Shader.TileMode.CLAMP));
+        p.setShader(auroraSkyShader);
         cv.drawRect(0, 0, w, h, p);
-        p.setShader(null);
-        p.setShader(new LinearGradient(0, h * 0.5f, 0, h * 0.95f,
-                Color.argb(0, 40, 180, 160), Color.argb(46, 20, 130, 150), Shader.TileMode.CLAMP));
+        p.setShader(auroraGlowShader);
         cv.drawRect(0, h * 0.5f, w, h * 0.95f, p);
         p.setShader(null);
 
@@ -407,17 +426,13 @@ public class WeatherView extends View {
     /** Deep space: two nebula lobes, a dense twinkling field, and shooting stars. */
     private void drawStarfield(Canvas cv, int w, int h) {
         long t = System.currentTimeMillis();
+        ensureBackdropShaders(w, h);
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new LinearGradient(0, 0, 0, h, Color.rgb(2, 3, 10), Color.rgb(6, 4, 18),
-                Shader.TileMode.CLAMP));
+        p.setShader(starSkyShader);
         cv.drawRect(0, 0, w, h, p);
-        p.setShader(null);
-        p.setShader(new android.graphics.RadialGradient(w * 0.24f, h * 0.28f, Math.max(w, h) * 0.55f,
-                Color.argb(60, 120, 40, 180), Color.argb(0, 0, 0, 0), Shader.TileMode.CLAMP));
+        p.setShader(starNebulaA);
         cv.drawRect(0, 0, w, h, p);
-        p.setShader(null);
-        p.setShader(new android.graphics.RadialGradient(w * 0.8f, h * 0.64f, Math.max(w, h) * 0.45f,
-                Color.argb(46, 20, 110, 200), Color.argb(0, 0, 0, 0), Shader.TileMode.CLAMP));
+        p.setShader(starNebulaB);
         cv.drawRect(0, 0, w, h, p);
         p.setShader(null);
         drawBgStars(cv, w, h, t);
