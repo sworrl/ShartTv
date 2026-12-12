@@ -109,6 +109,11 @@ which is worse. So Shart TV leaves it enabled and works around it:
   brings Shart TV to the front. It reacts to launcherx's first drawn frame, so HOME from the Google
   TV phone app (which also ends the screensaver) lands on Shart TV in about 125 ms. From the remote
   you may see one frame of the stock launcher; without root that can't be avoided.
+- **Self-healing redirect.** Installing an APK unbinds accessibility services, and on this TV a power
+  cycle can clear the binding too. `BootReceiver` plus `A11yGuard` re-arm the service on boot and on
+  every resume, using a one-time adb grant (`WRITE_SECURE_SETTINGS`, granted by
+  `scripts/sharttv.py`). Verified across a full reboot: the TV comes back into Shart TV. Without that
+  grant the app still works; just re-run `scripts/sharttv.py configure` after an update.
 - **Left running on purpose.** Android keeps whichever app owns HOME resident (it's exempt from
   standby buckets and background kills, and adb's shell user can't disable its components). Cutting
   its background data and execution would be possible, but the Photos screensaver gets your
@@ -225,6 +230,10 @@ The launcher is plain Java with no native code, so one APK runs on any ABI.
 - The bootloader is locked and there's no OEM-unlock option, so there's no root, custom kernel or
   system-level change. Everything here is an app or a setting applied over adb.
 - The one-frame flash of the stock launcher on HOME stays (see above).
+- Root is not available on this TV: production build, locked verified boot, no `su`, no OEM unlock.
+  Disabling launcherx was tested and lands HOME on the setup-wizard recovery screen, so it has to
+  stay installed; force-stopping it only keeps it down until the next HOME, when the redirect catches
+  it. Removing it permanently needs root.
 - Weather-FX's optional WebGL sky (`mode=sky`) renders black on this TV's WebView (Chrome 81), so the
   native sky/backdrops are the default; the path stays available as an experiment with automatic
   fallback. The Weather-FX layer itself is a second WebView and costs extra memory/GPU when enabled.

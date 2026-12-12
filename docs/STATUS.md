@@ -35,3 +35,14 @@ side must not read.
 - **Backdrops**: Appearance > Weather > Backdrop selects Weather / Aurora / Starfield (native ~20 fps procedural animations: aurora ribbons, starfield/nebula, shooting stars).
 - **Power-off fix**: `HomeRedirectService` now redirects only for launcherx `home.HomeActivity` (not its power menu/dialogs) and never while the screen is going off; this fixed the TV refusing to power off during playback.
 - **Attribution**: compact bottom-right "Weather-FX by Falcon Technix" credit; the package's full-width AGPL pill is suppressed by the licensor's own integration (see the weather-fx repo `AGENTS.md`).
+
+## 2026-12-11 — HOME persistence, root attempt, launcherx
+
+- **Root**: not available on this panel. `ro.build.type=user`, `ro.secure=1`, `ro.debuggable=0`, verified boot `green`, no `su` binary, and adbd runs as the shell user. Sony's BRAVIA bootloader is locked with no OEM-unlock path; no safe root without risking a brick.
+- **Disabling launcherx**: tested `pm disable-user --user 0 com.google.android.apps.tv.launcherx`; HOME immediately resolved to `com.google.android.tungsten.setupwraith/.RecoveryActivity` (the setup-recovery screen). Re-enabled right away. It must stay installed as the fallback.
+- **Force-stop** of launcherx/customizer works and Shart TV stays foreground, but HOME restarts launcherx and the redirect catches it.
+- **Real cause of "ours isn't running"**: the HOME-redirect accessibility service had been unbound/cleared (`enabled_accessibility_services=null`), so HOME fell through to launcherx. Fixed with a self-healing guard:
+  - `A11yGuard.ensure()` re-arms the service on every `LauncherActivity.onResume`.
+  - `BootReceiver` re-arms it on `BOOT_COMPLETED` and tries to bring the launcher forward.
+  - Uses a one-time adb grant: `pm grant com.sharttv.launcher android.permission.WRITE_SECURE_SETTINGS` (now granted; `scripts/sharttv.py` grants it during `configure`).
+  - Verified by clearing the setting (resume re-armed it) and by a full `adb reboot` (TV came back into Shart TV with the service armed).

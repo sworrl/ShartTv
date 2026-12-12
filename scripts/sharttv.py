@@ -448,6 +448,18 @@ def configure(adb):
             warn("this build won't grant READ_TV_LISTINGS from the shell; "
                  "allow it in Appearance > Watching on the TV")
 
+    # Self-healing HOME redirect: the TV unbinds accessibility services on APK updates (and
+    # sometimes after a power cycle), which is why HOME can fall back to launcherx. With this
+    # write-secure-settings grant the launcher re-arms its own service on boot/resume.
+    if re.search(r"android\.permission\.WRITE_SECURE_SETTINGS: granted=true", perms):
+        ok("HOME redirect can self-heal")
+    else:
+        out = adb.change(f"pm grant {PKG} android.permission.WRITE_SECURE_SETTINGS",
+                         "allow the HOME redirect to self-heal")
+        if "not a changeable" in (out or "") or "SecurityException" in (out or ""):
+            warn("couldn't grant WRITE_SECURE_SETTINGS; re-run `configure` after any APK update "
+                 "if HOME falls back to the stock launcher")
+
     # HOME: set it even though Sony still routes HOME to launcherx; the a11y service redirects
     if PKG in adb.sh("cmd shortcut get-default-launcher"): ok("Shart TV is the default launcher")
     else: adb.change(f"cmd package set-home-activity {HOME_ACT}", "set Shart TV as the default launcher")

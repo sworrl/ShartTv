@@ -149,6 +149,7 @@ public class LauncherActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        A11yGuard.ensure(this);   // self-heal the HOME redirect after an APK update/power cycle
         inFront = true;
         usage = new UsageStore(this);   // the profile may have changed
         homePrefs = new HomePrefs(this);
