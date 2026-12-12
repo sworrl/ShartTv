@@ -34,6 +34,8 @@ public class HomeRedirectService extends AccessibilityService {
     private HourChime chime;
     private android.content.BroadcastReceiver previewReceiver;
     private static HomeRedirectService instance;
+    /** True only while the system has actually bound this service (settings alone can lie after an APK update). */
+    static volatile boolean connected;
     private final android.os.Handler wxH = new android.os.Handler(android.os.Looper.getMainLooper());
     /** Keeps the weather cache fresh even while an app is in front (the home only refreshes while
      *  it's visible): every minute, fetch if the snapshot is 10+ minutes old and the screen is on. */
@@ -56,6 +58,7 @@ public class HomeRedirectService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        connected = true;
         chime = new HourChime(this);
         chime.start();
         wxH.removeCallbacks(wxTick);
@@ -91,6 +94,7 @@ public class HomeRedirectService extends AccessibilityService {
         wxH.removeCallbacks(wxTick);
         if (previewReceiver != null) { try { unregisterReceiver(previewReceiver); } catch (Exception ignored) {} }
         instance = null;
+        connected = false;
         super.onDestroy();
     }
 

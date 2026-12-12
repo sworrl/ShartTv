@@ -196,14 +196,19 @@ function boot() {
         );
       createRoot(rootEl).render(React.createElement(Sky));
     } else {
+      // Full effect stack: WebGL screen-space effects (rain-on-glass, mist, solar glare, frost
+      // glass) plus the surface/particle layer. webgl=0 keeps only the 2D layer for fallback.
+      const useWebgl = q.get('webgl') !== '0';
+      const layer = React.createElement(AtmosphereLayer, {
+        showStudioBadge: false,
+        showWeatherPill: false,
+      });
       const App = () =>
         React.createElement(
           AtmosphereProvider,
           providerProps,
-          React.createElement(AtmosphereLayer, {
-            showStudioBadge: false,
-            showWeatherPill: false,
-          })
+          useWebgl ? React.createElement(AtmosphereWebGL) : null,
+          layer
         );
       createRoot(rootEl).render(React.createElement(App));
       if (q.get('surface')) {

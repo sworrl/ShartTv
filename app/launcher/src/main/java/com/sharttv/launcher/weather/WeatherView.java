@@ -1,11 +1,15 @@
 package com.sharttv.launcher.weather;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.view.View;
 import android.view.ViewGroup;
@@ -55,6 +59,18 @@ public class WeatherView extends View {
     private float mx, my, mvx, mvy, ml;                     // shooting star
     private int bgW, bgH;
     private Shader auroraSkyShader, auroraGlowShader, starSkyShader, starNebulaA, starNebulaB, backdropVignette;
+
+    // Soft cloud banks: pre-rendered lobe sprites, each cloud drifting independently (parallax).
+    private Bitmap[] cloudSprites;
+    private Cloud[] clouds;
+    private int cloudW, cloudH, cloudTint;
+    private PorterDuffColorFilter cloudFilter;
+    private final RectF cloudDst = new RectF();
+
+    private static final class Cloud {
+        int sprite;
+        float startFrac, yFrac, scale, speed, phase, alpha;
+    }
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -246,12 +262,8 @@ public class WeatherView extends View {
             cv.restore();
         }
 
-        // 2) clouds/fog veils
-        if (cat.equals("overcast") || cat.equals("cloudy") || cat.equals("fog") || cat.equals("storm")) {
-            p.setColor(Color.argb(cat.equals("fog") ? 60 : 40, 180, 188, 200));
-            float drift = (float) (Math.sin(System.currentTimeMillis() / 4000.0) * 60);
-            for (int i = 0; i < 3; i++) cv.drawCircle(w * (0.2f + 0.3f * i) + drift, h * 0.25f, h * 0.35f, p);
-        }
+        // 2) soft cloud banks (weather-aware, independently drifting)
+        drawClouds(cv, w, h, cat);
 
         // 3) stars (night)
         for (int i = 0; i < nStars; i++) {
@@ -312,6 +324,103 @@ public class WeatherView extends View {
                 Color.argb(0, 0, 0, 0), Color.argb(120, 0, 0, 0), Shader.TileMode.CLAMP));
         cv.drawRect(0, 0, w, h, p);
         p.setShader(null);
+    }
+
+    // ---------------------------------------------------------------- clouds
+
+    private void drawClouds(Canvas cv, int w, int h, String cat) {
+        boolean cloudy = cat.equals("cloudy") || cat.equals("overcast");
+        boolean fog = cat.equals("fog");
+        boolean storm = cat.equals("storm");
+        if (!cloudy && !fog && !storm) return;
+        ensureClouds(w, h);
+        boolean day = wx == null || wx.isDay;
+        int col;
+        int baseA;
+        float speedMul;
+        float yShift;
+        int count;
+        if (fog) {
+            col = day ? Color.rgb(185, 190, 198) : Color.rgb(128, 138, 155);
+            baseA = 74; speedMul = 0.30f; yShift = 0.14f; count = 6;
+        } else if (storm) {
+            col = day ? Color.rgb(105, 112, 124) : Color.rgb(66, 75, 92);
+            baseA = 105; speedMul = 2.1f; yShift = 0.015f; count = 9;
+        } else if (cat.equals("overcast")) {
+            col = day ? Color.rgb(178, 184, 194) : Color.rgb(102, 114, 138);
+            baseA = 86; speedMul = 0.8f; yShift = 0f; count = 9;
+        } else {
+            col = day ? Color.rgb(205, 210, 218) : Color.rgb(120, 132, 158);
+            baseA = 44; speedMul = 0.65f; yShift = 0.02f; count = 5;
+        }
+        if (col != cloudTint || cloudFilter == null) {
+            cloudTint = col;
+            cloudFilter = new PorterDuffColorFilter(col, PorterDuff.Mode.SRC_IN);
+        }
+        float t = System.currentTimeMillis() / 1000f;
+        p.setFilterBitmap(true);
+        p.setColorFilter(cloudFilter);
+        for (int i = 0; i < count; i++) {
+            Cloud c = clouds[i];
+            float cw = w * c.scale;
+            float ch = cw * 0.5f;
+            float span = w + cw;
+            float v = (c.startFrac * span + c.speed * speedMul * t) % span;
+            if (v < 0) v += span;
+            float x = v - cw;
+            float y = h * (c.yFrac + yShift) + (float) Math.sin(t * 0.05 + c.phase) * h * 0.006f;
+            cloudDst.set(x, y, x + cw, y + ch);
+            p.setAlpha((int) (baseA * c.alpha));
+            cv.drawBitmap(cloudSprites[c.sprite], null, cloudDst, p);
+        }
+        p.setAlpha(255);
+        p.setColorFilter(null);
+    }
+
+    private void ensureClouds(int w, int h) {
+        if (clouds != null && cloudW == w && cloudH == h) return;
+        buildCloudSprites();
+        cloudW = w; cloudH = h;
+        clouds = new Cloud[12];
+        Random r = new Random(0x5EEDC10D);
+        for (int i = 0; i < clouds.length; i++) {
+            Cloud c = new Cloud();
+            c.sprite = r.nextInt(3);
+            c.startFrac = r.nextFloat();
+            c.yFrac = 0.02f + r.nextFloat() * 0.26f;
+            c.scale = 0.34f + r.nextFloat() * 0.46f;
+            c.phase = r.nextFloat() * (float) (Math.PI * 2);
+            c.alpha = 0.55f + r.nextFloat() * 0.45f;
+            c.speed = (r.nextBoolean() ? 1 : -1) * (2f + c.scale * 12f);
+            clouds[i] = c;
+        }
+        java.util.Arrays.sort(clouds, (a, b) -> Float.compare(a.scale, b.scale));
+    }
+
+    /** Soft cloud sprites; overlapping lobe gradients give a puffy edge without blur filters. */
+    private void buildCloudSprites() {
+        if (cloudSprites != null) return;
+        cloudSprites = new Bitmap[3];
+        int W = 640, H = 320;
+        for (int s = 0; s < 3; s++) {
+            Bitmap bm = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bm);
+            Paint cp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            Random r = new Random(0xC10D5 + s * 7919L);
+            int n = 12 + s * 2;
+            for (int i = 0; i < n; i++) {
+                float bx = W * (0.12f + 0.76f * r.nextFloat());
+                float by = H * (0.40f + 0.32f * r.nextFloat());
+                float br = H * (0.07f + 0.13f * r.nextFloat());
+                int a = 28 + r.nextInt(38);
+                cp.setShader(new android.graphics.RadialGradient(bx, by, br,
+                        Color.argb(a, 255, 255, 255), Color.argb(0, 255, 255, 255),
+                        Shader.TileMode.CLAMP));
+                c.drawCircle(bx, by, br, cp);
+            }
+            cp.setShader(null);
+            cloudSprites[s] = bm;
+        }
     }
 
     // ---------------------------------------------------------------- backdrop modes

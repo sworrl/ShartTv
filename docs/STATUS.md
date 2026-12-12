@@ -46,3 +46,9 @@ side must not read.
   - `BootReceiver` re-arms it on `BOOT_COMPLETED` and tries to bring the launcher forward.
   - Uses a one-time adb grant: `pm grant com.sharttv.launcher android.permission.WRITE_SECURE_SETTINGS` (now granted; `scripts/sharttv.py` grants it during `configure`).
   - Verified by clearing the setting (resume re-armed it) and by a full `adb reboot` (TV came back into Shart TV with the service armed).
+
+## 2026-12-11 — radar preload, full effect stack, update-proof HOME redirect
+
+- **Radar preload**: `RadarCache` (24 MB tile-byte LRU + 10-min manifest cache) and `RadarPreloader` warm the Esri base/labels and all 13 RainViewer frames (450 tiles at a 1280×960 window around the TV) from the home. `RadarView` reads through the cache and posts the base map immediately; verified opening Weather after warm-up shows the radar loop without the loading state.
+- **Weather-FX full effect stack**: the foreground host now mounts `AtmosphereWebGL` (rain-on-glass, mist, solar glare, frost-glass shaders) in addition to `AtmosphereLayer` (particles, holiday motifs, surface physics). The library deliberately has no painted cloud/sky background, so the launcher keeps its own sky and now draws pre-rendered multi-lobe cloud banks with independent parallax instead of the old three-circle placeholder.
+- **Update-proof HOME redirect**: APK updates leave the accessibility setting "enabled" but unbound on this TV. `BootReceiver` now handles `MY_PACKAGE_REPLACED` and `A11yGuard` toggles the component when `HomeRedirectService.connected` is false, forcing a fresh bind. Verified after a plain `adb install -r`: service bound and HOME lands on Shart TV without a manual re-arm.

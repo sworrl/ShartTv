@@ -173,7 +173,7 @@ row, and the hour chime. It ignores the contents of other apps.
   best-match). It refreshes every 10 minutes while the screen is on, even when another app is in
   front, and the screen shows when it last updated. The hourly curve marks night hours with the
   moon.
-- **Radar.** Drawn natively, not an embedded web page: RainViewer's last two hours of radar
+- **Preloaded radar.** The radar is warmed in the background while the home is on screen: RainViewer's last two hours and the Esri base/labels are cached, and the map posts as soon as it is built. Opening Weather shows the radar already drawn. Drawn natively, not an embedded web page: RainViewer's last two hours of radar
   (keyless) crossfading over Esri's dark canvas, tinted to the theme's navy, with a pulsing gold pin
   for the TV, a time chip, a frame scrubber and a legend.
 - **Location.** In order: a [BeaconFix](https://github.com/sworrl/beaconfix) server on the LAN (a

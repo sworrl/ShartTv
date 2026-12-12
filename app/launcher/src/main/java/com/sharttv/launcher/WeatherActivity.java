@@ -389,6 +389,7 @@ public class WeatherActivity extends Activity {
 
     private void updateRadar() {
         if (radar == null || curLoc == null) return;
+        com.sharttv.launcher.weather.RadarPreloader.warm(curLoc.lat, curLoc.lon);
         radar.setLocation(curLoc.lat, curLoc.lon);
     }
 

@@ -174,6 +174,9 @@ public class LauncherActivity extends Activity {
                     if (weatherView != null) weatherView.setWeather(wx);
                     if (weatherFx != null) weatherFx.setLoc(loc);
                     if (weatherFxSky != null) weatherFxSky.setLoc(loc);
+                    if (loc != null && loc.valid) {
+                        com.sharttv.launcher.weather.RadarPreloader.warm(loc.lat, loc.lon);
+                    }
                     updateWeatherUi();
                 });
             }

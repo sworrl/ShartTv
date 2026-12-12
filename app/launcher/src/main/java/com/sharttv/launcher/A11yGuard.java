@@ -16,6 +16,7 @@ import android.provider.Settings;
 public final class A11yGuard {
 
     public static final String SERVICE = "com.sharttv.launcher/com.sharttv.launcher.HomeRedirectService";
+    private static long lastToggle;
 
     private A11yGuard() {}
 
@@ -30,13 +31,19 @@ public final class A11yGuard {
         }
     }
 
-    /** Re-arms the redirect when WRITE_SECURE_SETTINGS was granted; returns whether it is armed. */
+    /** Re-arms the redirect when WRITE_SECURE_SETTINGS was granted; returns whether it is healthy. */
     public static boolean ensure(Context c) {
-        if (isArmed(c)) return true;
+        if (isArmed(c) && HomeRedirectService.connected) return true;
+        if (isArmed(c)) {
+            // Settings claim the service is enabled but the system is not bound to it (typical right
+            // after an APK update). Toggling the component forces a fresh bind.
+            rebind(c);
+            return false;
+        }
         try {
             ContentResolver cr = c.getContentResolver();
             String list = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-            if (list == null || list.isEmpty()) list = SERVICE;
+            if (list == null || list.isEmpty() || "null".equals(list)) list = SERVICE;
             else if (!list.contains(SERVICE)) list = list + ":" + SERVICE;
             Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, list);
             Settings.Secure.putString(cr, Settings.Secure.ACCESSIBILITY_ENABLED, "1");
@@ -44,5 +51,46 @@ public final class A11yGuard {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /** Remove-then-re-add the service so AccessibilityManagerService creates a new binding. */
+    public static void rebind(Context c) {
+        long now = System.currentTimeMillis();
+        if (now - lastToggle < 4000) return;
+        lastToggle = now;
+        final Context app = c.getApplicationContext();
+        try {
+            ContentResolver cr = app.getContentResolver();
+            String list = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            String without = removeService(list);
+            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    without == null || without.isEmpty() ? null : without);
+            Settings.Secure.putString(cr, Settings.Secure.ACCESSIBILITY_ENABLED, "0");
+        } catch (Throwable t) {
+            return;
+        }
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            try {
+                ContentResolver cr = app.getContentResolver();
+                String list = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+                String add = (list == null || list.isEmpty() || "null".equals(list))
+                        ? SERVICE : list + ":" + SERVICE;
+                Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, add);
+                Settings.Secure.putString(cr, Settings.Secure.ACCESSIBILITY_ENABLED, "1");
+            } catch (Throwable ignored) {
+                // no grant; the deploy script does the same toggle over adb
+            }
+        }, 700);
+    }
+
+    private static String removeService(String list) {
+        if (list == null) return null;
+        StringBuilder b = new StringBuilder();
+        for (String s : list.split(":")) {
+            if (s.isEmpty() || s.equals(SERVICE)) continue;
+            if (b.length() > 0) b.append(':');
+            b.append(s);
+        }
+        return b.toString();
     }
 }

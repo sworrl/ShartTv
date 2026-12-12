@@ -13,7 +13,13 @@ import android.content.Intent;
 public class BootReceiver extends BroadcastReceiver {
 
     @Override public void onReceive(Context c, Intent intent) {
-        if (intent == null || !Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
+        if (intent == null) return;
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
+            // An update is exactly when this TV drops the accessibility binding; toggle it back.
+            A11yGuard.ensure(c);
+            return;
+        }
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
         A11yGuard.ensure(c);
         try {
             Intent home = new Intent(c, LauncherActivity.class)

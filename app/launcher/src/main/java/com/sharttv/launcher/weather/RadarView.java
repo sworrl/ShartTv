@@ -117,10 +117,16 @@ public class RadarView extends View {
         new Thread(() -> {
             try {
                 Bitmap b = newBase ? buildBase(la, lo, w, hh) : base;
+                if (newBase && b != null) {
+                    h.post(() -> {
+                        base = b;
+                        builtW = w; builtH = hh; builtLat = la; builtLon = lo;
+                        invalidate();   // show the map immediately; frames fill in behind it
+                    });
+                }
                 List<Long> times = new ArrayList<>();
                 List<Bitmap> fr = buildFrames(la, lo, w, hh, times);
                 h.post(() -> {
-                    if (b != null) { base = b; builtW = w; builtH = hh; builtLat = la; builtLon = lo; }
                     if (!fr.isEmpty()) {
                         for (Bitmap old : frames) if (!fr.contains(old)) old.recycle();
                         frames.clear(); frames.addAll(fr);
@@ -169,8 +175,9 @@ public class RadarView extends View {
     }
 
     private List<Bitmap> buildFrames(double la, double lo, int w, int hh, List<Long> times) throws Exception {
-        HttpURLConnection c = open("https://api.rainviewer.com/public/weather-maps.json");
-        org.json.JSONObject o = new org.json.JSONObject(read(c));
+        String text = RadarCache.text(RadarCache.MANIFEST, 10 * 60_000L);
+        if (text == null) throw new Exception("no radar manifest");
+        org.json.JSONObject o = new org.json.JSONObject(text);
         String host = o.getString("host");
         org.json.JSONArray past = o.getJSONObject("radar").getJSONArray("past");
         List<Bitmap> out = new ArrayList<>();
@@ -215,11 +222,7 @@ public class RadarView extends View {
     }
 
     private static Bitmap fetch(String url) {
-        try {
-            HttpURLConnection c = open(url);
-            if (c.getResponseCode() != 200) return null;
-            try (InputStream in = c.getInputStream()) { return BitmapFactory.decodeStream(in); }
-        } catch (Exception e) { return null; }
+        return RadarCache.bitmap(url);
     }
 
     private static HttpURLConnection open(String url) throws Exception {
