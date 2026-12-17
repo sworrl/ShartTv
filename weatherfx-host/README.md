@@ -4,8 +4,13 @@ This folder is the web half of the Weather-FX integration. It builds the small R
 the launcher serves to a transparent `WebView` above the home (and, experimentally, an opaque
 `mode=sky` WebView behind it).
 
-- `src/host.js` — React shim for the standalone runtime, `setSurfaces()` bridge, card clip path,
-  attribution credit, `layer`/`sky` modes.
+- `src/host.js` — React shim for the standalone runtime, per-card collider mirrors, card clip path,
+  attribution credit, `layer`/`sky` modes. Card geometry is pulled synchronously from the native
+  bridge on a short timer + every animation frame and applied to unstyled transform wrappers, so
+  frost-heavy collider styles are never recalculated while cards move.
+- Native side: `CardFx` reports focus/click scale animations to the page (mirrored locally on the
+  same clock); `InstantFocusLayoutManager` removes RecyclerView's slow focus-reveal scroll, which
+  the separate WebView layer could not track frame-for-frame.
 - `index.html` — transparent page, small bottom-right credit.
 - `build.mjs` — esbuild → `../app/launcher/src/main/assets/weatherfx/host/`.
 - `fetch-release.mjs` — downloads and SHA-256 verifies the latest GitHub release for the bundled
@@ -21,7 +26,8 @@ npm run build
 
 The Android side is in `app/launcher/src/main/java/com/sharttv/launcher/`:
 
-- `WeatherFxOverlay` — foreground transparency, surface polling, JS bridge, failure fallback.
+- `WeatherFxOverlay` — foreground transparency, per-frame surface measurement in `onPreDraw`
+  (pulled by the page via `ShartWxNative.getSurfaces()`), JS bridge, failure fallback.
 - `WeatherFxSkyView` — optional `mode=sky` backdrop (disabled by default; black on this TV's WebView).
 - `WeatherFxUpdater` — verified runtime updates from `github.com/sworrl/weather-fx` release assets.
 

@@ -3,4 +3,6 @@
     <!-- Views the Weather-FX overlay exposes to the web runtime as surface colliders. -->
     <item name="tag_wfx_surface" type="id" />
     <item name="tag_wfx_key" type="id" />
+    <!-- Actual corner radius (px) of a tagged surface view, so snow follows its real top edge. -->
+    <item name="tag_wfx_radius" type="id" />
 </resources>

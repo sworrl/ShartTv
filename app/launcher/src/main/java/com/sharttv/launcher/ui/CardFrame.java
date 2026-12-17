@@ -31,6 +31,9 @@ public class CardFrame extends FrameLayout {
 
     public void setRadius(float px) { radius = px; invalidate(); }
 
+    /** Corner radius in view pixels, before any focus-scale transform. */
+    public float getRadius() { return radius; }
+
     /** Show or hide the focus ring in {@code color}. */
     public void setRing(boolean on, int color) { showRing = on; ringColor = color; invalidate(); }
 

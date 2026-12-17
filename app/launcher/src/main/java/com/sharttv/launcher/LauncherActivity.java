@@ -256,7 +256,8 @@ public class LauncherActivity extends Activity {
         // the fixed rows; the app/input/settings shelves (which load icons) come in off-thread so the
         // first frame is never blocked on PackageManager icon decoding.
         RecyclerView home = new RecyclerView(this);
-        home.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
+        home.setLayoutManager(new com.sharttv.launcher.ui.InstantFocusLayoutManager(
+                this, RecyclerView.VERTICAL, false));
         home.setPadding(edge(), dp(4), edge(), dp(24));
         home.setClipToPadding(false);
         home.setItemViewCacheSize(8);
@@ -624,7 +625,8 @@ public class LauncherActivity extends Activity {
             fh.setPadding(dp(8), 0, 0, dp(2));
             fcol.addView(fh);
             RecyclerView fr = new RecyclerView(this);
-            fr.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
+            fr.setLayoutManager(new com.sharttv.launcher.ui.InstantFocusLayoutManager(
+                    this, RecyclerView.HORIZONTAL, false));
             fr.setClipToPadding(false);
             fr.setClipChildren(false);
             fr.setAdapter(new TileAdapter(featured, 190, 107, true));
@@ -642,6 +644,7 @@ public class LauncherActivity extends Activity {
         Glass.clipRound(wrap, rad);
         wrap.setTag(R.id.tag_wfx_surface, Boolean.TRUE);
         wrap.setTag(R.id.tag_wfx_key, "hero");
+        wrap.setTag(R.id.tag_wfx_radius, rad);
         if (!theme.weatherFx && curWx != null && curWx.valid())
             wrap.setForeground(new WeatherSkin(curWx.category, curWx.intensity, curWx.isFreezing(), Glass.D).radius(rad));
         wrap.setFocusable(true);
@@ -1143,7 +1146,7 @@ public class LauncherActivity extends Activity {
             } else {
                 // watch rows are always horizontal shelves, even when app rows are a grid
                 if (!(s.row.getLayoutManager() instanceof LinearLayoutManager))
-                    s.row.setLayoutManager(new LinearLayoutManager(LauncherActivity.this,
+                    s.row.setLayoutManager(new com.sharttv.launcher.ui.InstantFocusLayoutManager(LauncherActivity.this,
                             RecyclerView.HORIZONTAL, false));
                 s.row.setAdapter(new WatchAdapter(LauncherActivity.this, theme, sec.watch,
                         sec.kind == Section.MYLIST, watchListener));
@@ -1216,7 +1219,8 @@ public class LauncherActivity extends Activity {
         if ("grid".equals(theme.listStyle)) {
             r.setLayoutManager(new GridLayoutManager(ctx, gridSpans()));
         } else {
-            r.setLayoutManager(new LinearLayoutManager(ctx, RecyclerView.HORIZONTAL, false));
+            r.setLayoutManager(new com.sharttv.launcher.ui.InstantFocusLayoutManager(
+                ctx, RecyclerView.HORIZONTAL, false));
         }
         r.setClipToPadding(false);
         r.setClipChildren(false);

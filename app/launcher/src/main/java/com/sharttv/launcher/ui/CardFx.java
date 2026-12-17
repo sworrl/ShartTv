@@ -27,13 +27,45 @@ import android.view.animation.OvershootInterpolator;
 public final class CardFx {
     private CardFx() {}
 
+    /** Interpolator ids mirrored by the Weather-FX host so its DOM colliders scale in step. */
+    public static final int EASE_DECELERATE = 1;
+    public static final int EASE_OVERSHOOT_2_2 = 2;
+    public static final int EASE_OVERSHOOT_3 = 3;
+
+    /**
+     * Told whenever a scaled view starts a focus/click animation. The Weather-FX overlay uses this
+     * to run the same scale curve against the same clock inside the WebView, so the snow it has
+     * accumulated on the card moves with the native card instead of catching up a frame or two later.
+     */
+    public interface ScaleMotionListener {
+        void onScaleMotion(View v, float fromScale, float toScale, long durationMs, int easing);
+    }
+
+    private static ScaleMotionListener motionListener;
+
+    public static void setScaleMotionListener(ScaleMotionListener l) { motionListener = l; }
+
+    public static void clearScaleMotionListener(ScaleMotionListener l) {
+        if (motionListener == l) motionListener = null;
+    }
+
+    private static void notifyScaleMotion(View v, float from, float to, long ms, int easing) {
+        ScaleMotionListener l = motionListener;
+        if (l == null) return;
+        try { l.onScaleMotion(v, from, to, ms, easing); } catch (Exception ignored) {}
+    }
+
     /** Focus in/out. {@code scale} is the focused size (1.0 = no lift). */
     public static void focus(View v, boolean has, float scale, float radiusPx, int accent, long ms) {
         v.setDefaultFocusHighlightEnabled(false);   // Android's own square highlight showed in rounded corners
         v.animate().cancel();
-        v.animate().scaleX(has ? scale : 1f).scaleY(has ? scale : 1f)
+        float from = v.getScaleX();
+        float to = has ? scale : 1f;
+        long dur = has ? Math.max(ms, 220) : Math.max(ms, 160);
+        v.animate().scaleX(to).scaleY(to)
                 .setInterpolator(has ? new OvershootInterpolator(2.2f) : new DecelerateInterpolator())
-                .setDuration(has ? Math.max(ms, 220) : Math.max(ms, 160)).start();
+                .setDuration(dur).start();
+        notifyScaleMotion(v, from, to, dur, has ? EASE_OVERSHOOT_2_2 : EASE_DECELERATE);
         if (has) sweep(v, radiusPx, accent);
         // NOTE: the lifted view grows past its parent; every ancestor up to the scrolling list needs
         // setClipChildren(false), or the parent's rectangle cuts off the rounded corners and ring.
@@ -46,12 +78,17 @@ public final class CardFx {
         final float base = v.getScaleX();
         bloom(v, radiusPx, accent);
         v.animate().cancel();
+        final float from = v.getScaleX();
         v.animate().scaleX(base * 0.93f).scaleY(base * 0.93f).setDuration(70)
                 .setInterpolator(new DecelerateInterpolator())
-                .withEndAction(() -> v.animate().scaleX(base).scaleY(base).setDuration(200)
-                        .setInterpolator(new OvershootInterpolator(3f))
-                        .withEndAction(null).start())
+                .withEndAction(() -> {
+                    notifyScaleMotion(v, v.getScaleX(), base, 200, EASE_OVERSHOOT_3);
+                    v.animate().scaleX(base).scaleY(base).setDuration(200)
+                            .setInterpolator(new OvershootInterpolator(3f))
+                            .withEndAction(null).start();
+                })
                 .start();
+        notifyScaleMotion(v, from, base * 0.93f, 70, EASE_DECELERATE);
         v.postDelayed(() -> { if (action != null) action.run(); }, 150);
     }
 
