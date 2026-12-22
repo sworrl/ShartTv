@@ -59,3 +59,11 @@ side must not read.
 - **True geometry**: collider ids include the view identity (YouTube appears in both Featured and Recent), rects use the real focus scale (`getWidth/getHeight` are unscaled), and the real corner radius per card (weather card 22dp, tiles 16dp) is sent instead of one uniform radius.
 - **Smoothness**: the bridge measures in `onPreDraw` every frame and the page pulls synchronously (no 8 Hz polling / evaluateJavascript queue); focus-scale animations are mirrored in the WebView on the same clock; the collider's heavy frost styles stay on a child, with only an unstyled wrapper transformed (avoids ~240 ms forced style/layout per scroll frame); the air-canvas clip is updated with rounded holes matching each card's real corners.
 - **Scroll**: RecyclerView's ~250 ms focus-reveal scroll was replaced by `InstantFocusLayoutManager` (jump), because this TV's separate WebView layer still presented a frame behind the native scroll for the whole animation.
+
+## 2026-12-21 — blurred glass top bar, Play Store card, Manage home, STARZ
+
+- **STARZ**: installed from the TV's own Play Store (`com.bydeluxe.d3.android.program.starz`); it now appears in APPS with its NEW badge (and in RECENT after use).
+- **Collider drift fix**: `pendingMatch` could stay true forever after an interrupted focus-scale animation, freezing a collider slightly off-size (the faint "weather card is bigger" outline). After an animation the collider now adopts the next native snapshot unconditionally.
+- **Blurred glass top bar**: the top bar is an overlay (`BlurBackdrop`) above a `stage` FrameLayout; it draws the stage under its strip through `RenderEffect.createBlurEffect` (API 31+) plus a translucent tint. The home scrolls under it instead of being cut off at the bar (home top padding = measured bar height). Weather-FX sits above the cards but below the glass bar.
+- **Play Store card**: `com.android.vending` is pinned first in Featured (toggle in Manage home).
+- **Manage home** (`ManageActivity`, from Appearance > Home layout > Manage home or an app's long-press menu): Rows tab reorders/renames/hides the home rows and toggles the Play Store card; Apps tab lists every launchable app with move up/down, hide/show, uninstall and app info. Persisted per profile in `HomePrefs` (`row_order`, `row_names`, `row_hidden`, `pin_play_store`).

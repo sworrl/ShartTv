@@ -51,6 +51,11 @@ public class LauncherActivity extends Activity {
 
     private Theme theme;
     private FrameLayout root;
+    /** Everything that scrolls; the glass top bar overlays it and draws a blurred copy of it. */
+    private FrameLayout stage;
+    private FrameLayout topBarWrap;
+    private View topBarBlur;
+    private int topBarHeight;
     private final List<Tile> inputs = new ArrayList<>();
     private BroadcastReceiver inputChanged, packagesChanged;
     private UsageStore usage;
@@ -108,6 +113,7 @@ public class LauncherActivity extends Activity {
             int tint = TimeSky.weatherAdjust(s.tint, curWx);
             accentNow = s.accent;
             if (weatherView != null) weatherView.setTint(tint);
+            if (topBarBlur != null) topBarBlur.invalidate();   // keep the blurred sky strip current
             updateChrome();
             sky.postDelayed(this, 1000);   // once a second: cheap, never the same twice
         }
@@ -116,6 +122,7 @@ public class LauncherActivity extends Activity {
     static class Section {
         static final int TILES = 0, WATCH = 1, MYLIST = 2;
         String title; List<Tile> tiles; List<Playback> watch; boolean recent; boolean appsRow; boolean inputsRow; int kind;
+        String key;
         Section(String t, List<Tile> x){title=t;tiles=x;kind=TILES;}
         Section(String t, List<Playback> w, int k){title=t;watch=w;kind=k;}
     }
@@ -227,6 +234,9 @@ public class LauncherActivity extends Activity {
         weatherView = null;
         root = new FrameLayout(this);
         root.setBackgroundColor(theme.bgColor);
+        stage = new FrameLayout(this);
+        root.addView(stage, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         if (theme.weather) {
             if (theme.weatherFx && theme.weatherFxSky) {
@@ -235,7 +245,7 @@ public class LauncherActivity extends Activity {
                 weatherView = new WeatherView(this);
                 weatherView.setBackdropMode(theme.backdrop);
                 if (theme.weatherFx) weatherView.setBackdropOnly(true);
-                root.addView(weatherView, new FrameLayout.LayoutParams(
+                stage.addView(weatherView, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 if (curWx != null) weatherView.setWeather(curWx);
                 TimeSky.Sky s0 = TimeSky.now(curLoc);
@@ -244,13 +254,6 @@ public class LauncherActivity extends Activity {
         } else {
             applyWallpaper();
         }
-
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-
-        // fixed glass top bar (clock + live weather readout)
-        col.addView(buildTopBar(), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // one vertical scroller: hero -> forecast -> shelves. Paint the chrome IMMEDIATELY with just
         // the fixed rows; the app/input/settings shelves (which load icons) come in off-thread so the
@@ -262,17 +265,48 @@ public class LauncherActivity extends Activity {
         home.setClipToPadding(false);
         home.setItemViewCacheSize(8);
 
-        List<Row> rows = new ArrayList<>();
-        if (theme.weather) rows.add(new Row(ROW_HERO, null));   // forecast strip now lives inside the hero
-        for (Section s : buildSections()) rows.add(new Row(ROW_SECTION, s));
+        List<Row> rows = buildRows();
         homeAdapter = new HomeAdapter(rows);
         home.setAdapter(homeAdapter);
         homeRv = home;
-        col.addView(home, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        root.addView(col, new FrameLayout.LayoutParams(
+        home.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(RecyclerView rv, int dx, int dy) {
+                if (topBarBlur != null) topBarBlur.invalidate();
+            }
+        });
+        stage.addView(home, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // The top bar is an overlay: cards scroll underneath it and are blurred by its glass. The
+        // bar is measured up front so the scroller's top padding and the overlay height match it
+        // exactly (a MATCH_PARENT blur child must not drive a WRAP_CONTENT parent's height).
+        View bar = buildTopBar();
+        bar.measure(View.MeasureSpec.makeMeasureSpec(
+                        getResources().getDisplayMetrics().widthPixels, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        topBarHeight = Math.max(dp(40), bar.getMeasuredHeight());
+        topBarWrap = new FrameLayout(this);
+        topBarWrap.setClipChildren(true);
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            topBarBlur = new com.sharttv.launcher.ui.BlurBackdrop(this, stage, dp(20));
+        } else {
+            topBarBlur = new View(this);
+            topBarBlur.setBackgroundColor(Glass.withAlpha(theme.bgColor, 0xE0));
+        }
+        topBarWrap.addView(topBarBlur, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        View tint = new View(this);
+        tint.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Glass.withAlpha(theme.bgColor, 0xE6), Glass.withAlpha(theme.bgColor, 0xB8),
+                        Glass.withAlpha(theme.bgColor, 0x5C)}));
+        topBarWrap.addView(tint, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        topBarWrap.addView(bar, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(topBarWrap, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, topBarHeight, Gravity.TOP));
+        home.setPadding(edge(), topBarHeight + dp(4), edge(), dp(24));
 
         setContentView(root);
         uiBuilt = true;
@@ -302,7 +336,11 @@ public class LauncherActivity extends Activity {
                             android.widget.Toast.LENGTH_SHORT).show();
                 } catch (Exception ignored) {}
             });
-            root.addView(weatherFx, new FrameLayout.LayoutParams(
+            // Above the cards but below the glass top bar, so the bar's blur covers the effects too.
+            int fxIndex = topBarWrap == null ? -1 : root.indexOfChild(topBarWrap);
+            if (fxIndex >= 0) root.addView(weatherFx, fxIndex, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            else root.addView(weatherFx, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             weatherFx.start();
         } catch (Throwable e) {
@@ -324,7 +362,7 @@ public class LauncherActivity extends Activity {
         if (weatherFxSky != null || root == null) return;
         try {
             weatherFxSky = new WeatherFxSkyView(this, curLoc, this::weatherFxSkyFailed);
-            root.addView(weatherFxSky, 0, new FrameLayout.LayoutParams(
+            (stage != null ? stage : root).addView(weatherFxSky, 0, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             weatherFxSky.start();
         } catch (Throwable e) {
@@ -347,7 +385,7 @@ public class LauncherActivity extends Activity {
         weatherView = new WeatherView(this);
         weatherView.setBackdropMode(theme.backdrop);
         if (theme.weatherFx) weatherView.setBackdropOnly(true);
-        root.addView(weatherView, 0, new FrameLayout.LayoutParams(
+        (stage != null ? stage : root).addView(weatherView, 0, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (curWx != null) weatherView.setWeather(curWx);
         TimeSky.Sky s = TimeSky.now(curLoc);
@@ -368,9 +406,7 @@ public class LauncherActivity extends Activity {
      *  installed/removed, which drops the cache). */
     private void refreshRows() {
         if (homeAdapter == null) return;
-        List<Row> rows = new ArrayList<>();
-        if (theme.weather) rows.add(new Row(ROW_HERO, null));
-        for (Section s : buildSections()) rows.add(new Row(ROW_SECTION, s));
+        List<Row> rows = buildRows();
         homeAdapter.data.clear();
         homeAdapter.data.addAll(rows);
         homeAdapter.notifyDataSetChanged();
@@ -436,6 +472,16 @@ public class LauncherActivity extends Activity {
                 if (t != null && seen.add(k)) featured.add(t);
             }
         }
+        // A permanent Play Store card at the front of Featured — the way to install anything the TV
+        // doesn't already have. It can be switched off in Manage home, and isn't tied to usage.
+        if (homePrefs.showPlayStoreCard()) {
+            for (Tile t : apps) {
+                if ("com.android.vending".equals(t.key)) {
+                    if (seen.add(usageKey(t))) featured.add(0, t);
+                    break;
+                }
+            }
+        }
 
         List<Section> sections = new ArrayList<>();
 
@@ -443,8 +489,12 @@ public class LauncherActivity extends Activity {
         if (theme.continueWatching) {
             List<Playback> cont = new ArrayList<>();
             for (Playback p : WatchNext.read(this)) if (!watchStore.isHidden(p.id)) cont.add(p);
-            if (!cont.isEmpty())
-                sections.add(new Section(getString(R.string.continue_watching), cont, Section.WATCH));
+            if (!cont.isEmpty()) {
+                Section s = new Section(rowTitle(HomePrefs.ROW_WATCH, getString(R.string.continue_watching)),
+                        cont, Section.WATCH);
+                s.key = HomePrefs.ROW_WATCH;
+                sections.add(s);
+            }
         }
 
         // Recent: newest first, so the app that was just running is the first tile (and gets focus).
@@ -457,26 +507,66 @@ public class LauncherActivity extends Activity {
             if (t != null && recent.size() < 8) recent.add(t);
         }
         if (!recent.isEmpty()) {
-            Section rs = new Section(getString(R.string.recent), recent);
+            Section rs = new Section(rowTitle(HomePrefs.ROW_RECENT, getString(R.string.recent)), recent);
             rs.recent = true;
+            rs.key = HomePrefs.ROW_RECENT;
             sections.add(rs);
         }
 
         if (theme.myList) {
             List<Playback> mine = watchStore.myList();
-            if (!mine.isEmpty())
-                sections.add(new Section(getString(R.string.my_list), mine, Section.MYLIST));
+            if (!mine.isEmpty()) {
+                Section s = new Section(rowTitle(HomePrefs.ROW_MYLIST, getString(R.string.my_list)),
+                        mine, Section.MYLIST);
+                s.key = HomePrefs.ROW_MYLIST;
+                sections.add(s);
+            }
         }
 
         if (!inputs.isEmpty()) {
-            Section ins = new Section(getString(R.string.inputs), inputs);
+            Section ins = new Section(rowTitle(HomePrefs.ROW_INPUTS, getString(R.string.inputs)), inputs);
             ins.inputsRow = true;
+            ins.key = HomePrefs.ROW_INPUTS;
             sections.add(ins);
         }
-        Section as = new Section(getString(R.string.apps), apps);
+        Section as = new Section(rowTitle(HomePrefs.ROW_APPS, getString(R.string.apps)), apps);
         as.appsRow = true;
+        as.key = HomePrefs.ROW_APPS;
         sections.add(as);
-        return sections;
+
+        // Apply the owner's row order / hidden set from Manage home.
+        java.util.Map<String, Section> byKey = new java.util.HashMap<>();
+        for (Section s : sections) if (s.key != null) byKey.put(s.key, s);
+        List<Section> ordered = new ArrayList<>();
+        for (String key : homePrefs.rowOrder()) {
+            if (homePrefs.isRowHidden(key)) continue;
+            Section s = byKey.get(key);
+            if (s != null) ordered.add(s);
+        }
+        return ordered;
+    }
+
+    private String rowTitle(String key, String fallback) {
+        String custom = homePrefs.rowName(key);
+        return custom == null || custom.isEmpty() ? fallback : custom;
+    }
+
+    /** Build the vertical home from the owner's row order: hero + the visible sections. */
+    private List<Row> buildRows() {
+        List<Section> secs = buildSections();
+        java.util.Map<String, Section> byKey = new java.util.HashMap<>();
+        for (Section s : secs) if (s.key != null) byKey.put(s.key, s);
+        List<Row> rows = new ArrayList<>();
+        for (String key : homePrefs.rowOrder()) {
+            if (homePrefs.isRowHidden(key)) continue;
+            if (HomePrefs.ROW_HERO.equals(key)) {
+                if (theme.weather) rows.add(new Row(ROW_HERO, null));
+            } else {
+                Section s = byKey.get(key);
+                if (s != null) rows.add(new Row(ROW_SECTION, s));
+            }
+        }
+        return rows;
     }
 
     // ---------- top bar ----------
@@ -871,11 +961,11 @@ public class LauncherActivity extends Activity {
             }
             if (d != null) {
                 bg.setImageDrawable(d);
-                root.addView(bg, new FrameLayout.LayoutParams(
+                root.addView(bg, 0, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 View dim = new View(this);
                 dim.setBackgroundColor(Color.argb(140, 0, 0, 0));
-                root.addView(dim, new FrameLayout.LayoutParams(
+                root.addView(dim, 1, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             }
         } catch (Exception ignored) {}
@@ -1040,6 +1130,11 @@ public class LauncherActivity extends Activity {
         }
         labels.add("App info");
         runs.add(() -> appInfo(t.key));
+        labels.add("Manage home…");
+        runs.add(() -> {
+            try { startActivity(new Intent(LauncherActivity.this, ManageActivity.class)); }
+            catch (Exception ignored) {}
+        });
         if (canUninstall(t.key)) {
             labels.add("Uninstall");
             runs.add(() -> {

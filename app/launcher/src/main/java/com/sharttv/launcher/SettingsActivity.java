@@ -312,6 +312,14 @@ public class SettingsActivity extends Activity {
         label("Motion");
         choice("motion", new String[]{"Grow on focus", "Still"}, t.focusScale ? 0 : 1,
                 k -> { t.focusScale = k == 0; commit(); });
+
+        label("Rows, apps & Play Store");
+        View manage = pill("manage", "Manage home…", false);
+        manage.setOnClickListener(v -> CardFx.click(v, dp(18), t.accentColor, () ->
+                startActivity(new android.content.Intent(SettingsActivity.this, ManageActivity.class))));
+        pane.addView(manage);
+        note("Reorder, rename or hide home rows; reorder, hide or uninstall apps; and pin the "
+                + "Play Store card in Featured.");
     }
 
     private void buildClock() {

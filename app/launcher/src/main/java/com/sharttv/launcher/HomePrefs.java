@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * The home's own layout, per profile: the owner's app order, apps hidden from the home, and which
@@ -21,6 +22,11 @@ import org.json.JSONArray;
 public class HomePrefs {
 
     private static final long NEW_WINDOW_MS = 14L * 24 * 60 * 60 * 1000;
+    /** Stable ids for the home's rows, used by the row manager (order, names, visibility). */
+    public static final String ROW_HERO = "hero", ROW_WATCH = "watch", ROW_RECENT = "recent",
+            ROW_MYLIST = "mylist", ROW_INPUTS = "inputs", ROW_APPS = "apps";
+    public static final String[] ROW_KEYS = {
+            ROW_HERO, ROW_WATCH, ROW_RECENT, ROW_MYLIST, ROW_INPUTS, ROW_APPS};
     private final Context ctx;
     private final SharedPreferences sp;
     private Map<String, Boolean> newCache;
@@ -63,11 +69,81 @@ public class HomePrefs {
         return h != null && h.contains(key);
     }
 
+    // ---------- home rows: order, custom names, visibility ----------
+
+    /** The owner's row order; any row not in the saved list follows in the default order. */
+    public List<String> rowOrder() {
+        List<String> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp.getString("row_order", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                String k = a.optString(i, "");
+                if (!k.isEmpty() && !out.contains(k)) out.add(k);
+            }
+        } catch (Exception ignored) {}
+        for (String k : ROW_KEYS) if (!out.contains(k)) out.add(k);
+        return out;
+    }
+
+    public void persistRowOrder(List<String> keys) {
+        JSONArray a = new JSONArray();
+        for (String k : keys) a.put(k);
+        sp.edit().putString("row_order", a.toString()).apply();
+    }
+
+    public boolean isRowHidden(String key) {
+        Set<String> h = sp.getStringSet("row_hidden", null);
+        return h != null && h.contains(key);
+    }
+
+    public void setRowHidden(String key, boolean hidden) {
+        if (key == null) return;
+        Set<String> h = sp.getStringSet("row_hidden", null);
+        h = h == null ? new HashSet<String>() : new HashSet<>(h);
+        if (hidden) h.add(key); else h.remove(key);
+        sp.edit().putStringSet("row_hidden", h).apply();
+    }
+
+    public String rowName(String key) {
+        try {
+            JSONObject o = new JSONObject(sp.getString("row_names", "{}"));
+            String s = o.optString(key, "");
+            return s.isEmpty() ? null : s;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public void setRowName(String key, String name) {
+        try {
+            JSONObject o = new JSONObject(sp.getString("row_names", "{}"));
+            if (name == null || name.trim().isEmpty()) o.remove(key);
+            else o.put(key, name.trim());
+            sp.edit().putString("row_names", o.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    /** Whether the dedicated Play Store card is pinned at the front of Featured. */
+    public boolean showPlayStoreCard() { return sp.getBoolean("pin_play_store", true); }
+
+    public void setShowPlayStoreCard(boolean on) {
+        sp.edit().putBoolean("pin_play_store", on).apply();
+    }
+
     public void hide(String key) {
         if (key == null) return;
         Set<String> h = sp.getStringSet("hidden", null);
         h = h == null ? new HashSet<String>() : new HashSet<>(h);
         h.add(key);
+        sp.edit().putStringSet("hidden", h).apply();
+    }
+
+    public void show(String key) {
+        if (key == null) return;
+        Set<String> h = sp.getStringSet("hidden", null);
+        if (h == null) return;
+        h = new HashSet<>(h);
+        h.remove(key);
         sp.edit().putStringSet("hidden", h).apply();
     }
 

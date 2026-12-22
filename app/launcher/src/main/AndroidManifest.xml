@@ -109,6 +109,12 @@
         android:screenOrientation="landscape"
         android:theme="@style/Theme.ShartTv"/>
 
+    <activity
+        android:name=".ManageActivity"
+        android:exported="false"
+        android:screenOrientation="landscape"
+        android:theme="@style/Theme.ShartTv"/>
+
     <service
         android:name=".HomeRedirectService"
         android:exported="false"

@@ -128,6 +128,10 @@ row, and the hour chime. It ignores the contents of other apps.
 - **Home.** One scrolling page. The weather hero sits beside a Featured strip of your pinned and
   most-used apps. Below come Recent (the app you were just in is focused when you come back),
   the inputs, and all apps. No ads, no sponsored rows, nothing from the stock launcher's feeds.
+  The top bar is a glass overlay: the hero and shelves scroll beneath it and are blurred behind it.
+  A Play Store card is pinned at the front of Featured. **Manage home** (Appearance > Home layout,
+  or an app's long-press menu) reorders, renames and hides rows, reorders/hides/uninstalls apps,
+  and toggles the Play Store card.
 - **Bespoke art.** Every installed app, HDMI 1 to 4, composite video, and every Appearance section
   have their own painted card art in the home's gothic night style. App art carries no logos; the
   caption shows the app's own icon and name. Long input names like "HDMI 3 (eARC/ARC)" become a
