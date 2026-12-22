@@ -154,7 +154,7 @@ function boot() {
     surfaceRoot.style.cssText = 'position:fixed;inset:0;pointer-events:auto;overflow:hidden;';
     document.body.appendChild(surfaceRoot);
     const surfaces = new Map();
-    // id -> { el, move, geom, base, box, anim, pendingMatch }. geom is the visible rectangle on the
+    // id -> { el, move, geom, base, box, anim }. geom is the visible rectangle on the
     // DOM right now (already scaled); box is the collider's fixed layout box; move is the unstyled
     // wrapper that carries translate+scale so moving a surface never recalculates its frost CSS;
     // anim is a locally played focus-scale animation.
@@ -221,10 +221,6 @@ function boot() {
         if (st.base) { st.base.cx = s.x + s.w * 0.5; st.base.cy = s.y + s.h * 0.5; }
         return;
       }
-      if (st.pendingMatch) {
-        if (!st.geom || Math.abs(s.w - st.geom.w) > 1.2 || Math.abs(s.h - st.geom.h) > 1.2) return;
-        st.pendingMatch = false;
-      }
       setLayoutBox(st, s.w, s.h, s.r || 0);
       applyGeom(st, { x: s.x, y: s.y, w: s.w, h: s.h, r: s.r || 0 });
     }
@@ -250,7 +246,7 @@ function boot() {
           move.appendChild(el);
           surfaceRoot.appendChild(move);
           surfaces.set(s.id, el);
-          st = { el, move, geom: null, base: null, box: null, anim: null, pendingMatch: false };
+          st = { el, move, geom: null, base: null, box: null, anim: null };
           states.set(s.id, st);
         }
         acceptSnapshot(st, s);
@@ -285,7 +281,6 @@ function boot() {
         r: (st.geom.r || 0) / f,
       };
       st.anim = { from: f, to: t, dur: d, ease: easeKind | 0, startPerf: null };
-      st.pendingMatch = false;
     }
 
     function tickHostSurfaces() {
@@ -313,7 +308,6 @@ function boot() {
         changed = true;
         if (t >= 1) {
           st.anim = null;
-          st.pendingMatch = true;
         }
       }
       if (changed) updateClip();
